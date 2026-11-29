@@ -11,7 +11,9 @@
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "pretest": "tsc -b ../shared",
-    "test": "vitest run"
+    "test": "vitest run",
+    "pretest:storage": "tsc -b ../shared",
+    "test:storage": "vitest run -c vitest.storage.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -27,6 +29,8 @@
     "vitest": "^5.1.1"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1179.0",
+    "@aws-sdk/s3-request-presigner": "^3.1179.0",
     "@mataink/shared": "*",
     "express": "^5.3.0"
   }
