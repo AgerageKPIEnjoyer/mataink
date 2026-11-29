@@ -19,9 +19,11 @@ Deadline for a working application: 30.11.2026. Prefer the simplest implementati
 - `shared/`: types, DTOs, status/role enums, Zod schemas used by both sides. Keep it dependency-light.
 - PostgreSQL 18+. Schema is created only by SQL scripts in `db/init/` (run on first container start).
   Full-text search: built-in English config + Hunspell dictionary for Ukrainian (installed in `db/Dockerfile`).
-- Object storage: S3-compatible (MinIO locally). The DB stores object keys only, never image bytes.
+- Object storage: S3-compatible (SeaweedFS locally; MinIO was dropped because it no longer publishes images). The DB stores
+  object keys only, never image bytes. The S3 client (`server/src/integrations/storage`) is configured only by `S3_ENDPOINT`,
+  `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_FORCE_PATH_STYLE`; no vendor-specific APIs in the app.
 - Mail: SMTP (Mailpit locally). Payments: sandbox/mock gateway behind `server/src/integrations/payment`.
-- Docker Compose runs: client (nginx), server, db, storage (MinIO), mail (Mailpit), pgadmin.
+- Docker Compose runs: client (nginx), server, db, storage (SeaweedFS), mail (Mailpit), pgadmin.
 - Tests: Vitest (+ Supertest for the API). API docs: OpenAPI in `docs/api/openapi.yaml`, served by Swagger UI.
 
 ## Repository layout
@@ -117,3 +119,4 @@ Reading and catalog
 - `docker compose up -d db storage mail` — local infrastructure
 - `docker compose up --build` — full stack
 - `npm run typecheck | lint | test` — checks (run from the repo root)
+- `npm run test:storage` — S3 integration tests (needs `docker compose up -d --wait storage`)
