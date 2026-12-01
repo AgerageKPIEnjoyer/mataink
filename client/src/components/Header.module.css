@@ -1,0 +1,139 @@
+.header {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 508px) minmax(max-content, 1fr);
+  align-items: center;
+  gap: 24px;
+  min-height: 72px;
+  padding: 0 clamp(16px, 4vw, 48px);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.logo {
+  justify-self: start;
+  font-family: var(--font-logo);
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+
+.search {
+  position: relative;
+}
+
+.searchInput {
+  width: 100%;
+  height: 38px;
+  padding: 0 40px 0 14px;
+  font-size: 14px;
+  background: var(--color-page);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.searchIcon {
+  position: absolute;
+  top: 50%;
+  right: 13px;
+  display: flex;
+  color: var(--color-placeholder);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 20px;
+}
+
+.coins,
+.bell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  font-size: 14px;
+  color: var(--color-ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.coinMark,
+.balanceMark {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 50%;
+}
+
+.coinMark {
+  background: var(--color-coin);
+}
+
+.balance {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 14px 3px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-ink);
+  background: var(--color-coin);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.balanceMark {
+  border: 1.5px solid currentColor;
+}
+
+.loginButton,
+.registerButton {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 16px;
+  font-size: 14px;
+  text-decoration: none;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  white-space: nowrap;
+}
+
+.loginButton {
+  color: var(--color-ink);
+}
+
+.registerButton {
+  color: #fff;
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+/* Small screens: the search takes its own row, and the buttons move below the logo when they do not fit. */
+@media (max-width: 760px) {
+  .header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    padding-block: 10px;
+  }
+
+  .actions {
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-left: auto;
+  }
+
+  .search {
+    order: 1;
+    width: 100%;
+  }
+}

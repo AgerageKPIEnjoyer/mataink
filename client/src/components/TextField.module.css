@@ -1,0 +1,62 @@
+.field {
+  margin-bottom: 16px;
+}
+
+.label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+}
+
+.control:focus-within {
+  border-color: var(--color-link);
+  box-shadow: 0 0 0 3px rgb(19 85 233 / 15%);
+}
+
+.control:has([aria-invalid='true']) {
+  border-color: var(--color-danger);
+}
+
+.icon {
+  display: flex;
+  color: var(--color-placeholder);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  font-size: 14px;
+  color: var(--color-ink);
+  background: transparent;
+  border: 0;
+  outline: 0;
+}
+
+/* Edge adds its own "show password" button; PasswordField already has one. */
+.input::-ms-reveal {
+  display: none;
+}
+
+.input::placeholder {
+  color: var(--color-placeholder);
+}
+
+.error {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--color-danger);
+}

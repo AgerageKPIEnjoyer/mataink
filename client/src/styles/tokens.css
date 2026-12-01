@@ -1,0 +1,21 @@
+/* Design tokens taken from the screens in docs/screens. */
+:root {
+  --color-ink: #0b1023;
+  --color-text: #334155;
+  --color-muted: #5b6b85;
+  --color-placeholder: #8c99ac;
+  --color-page: #f8f9fa;
+  --color-surface: #fff;
+  --color-border: #e5e7eb;
+  --color-border-strong: #cfd6e0;
+  --color-primary: #0f172a;
+  --color-link: #1355e9;
+  --color-coin: #fcc419;
+  --color-danger: #c81111;
+  --color-danger-bg: #fef2f2;
+  --color-danger-border: #fecaca;
+  --color-success: #15803d;
+  --radius: 8px;
+  --font-body: Inter, system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-logo: Newsreader, 'Source Serif 4', Georgia, 'Times New Roman', serif;
+}
