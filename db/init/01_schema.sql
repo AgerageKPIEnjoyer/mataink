@@ -1,6 +1,6 @@
 -- MataInk schema (PostgreSQL 18+). Source: docs/data-model.md (18 tables).
--- Runs once, on first start of the db container. Do not edit after it was applied:
--- recreate the database instead (docker compose down -v db && docker compose up -d db).
+-- Runs once, on first start of the db container. Changes take effect only after the database volume is
+-- recreated (see README.md, "Перестворення бази даних").
 --
 -- Notes:
 --   * Enum-like fields are varchar + CHECK, as in the data model.
@@ -48,12 +48,12 @@ CREATE TABLE users (
     CONSTRAINT users_role_chk     CHECK (role IN ('reader', 'moderator')),
     CONSTRAINT users_nickname_chk CHECK (char_length(nickname) BETWEEN 3 AND 30),
     CONSTRAINT users_balance_chk  CHECK (balance >= 0),                 -- [5.2]
-    CONSTRAINT users_nickname_key UNIQUE (nickname),
     -- [5.2] technical: target of the composite FK author_profile(user_id, role)
     CONSTRAINT users_id_role_key  UNIQUE (id, role)
 );
--- e-mail is unique case-insensitively
-CREATE UNIQUE INDEX users_email_lower_key ON users (lower(email));
+-- e-mail and nickname are unique case-insensitively (the API branches on these index names)
+CREATE UNIQUE INDEX users_email_lower_key    ON users (lower(email));
+CREATE UNIQUE INDEX users_nickname_lower_key ON users (lower(nickname));  -- [5.2]
 
 -- ---------------------------------------------------------------------------
 -- 2.2 author_profile  (a row = the "Author" role; moderators cannot have one)
