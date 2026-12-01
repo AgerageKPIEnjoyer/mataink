@@ -1,0 +1,259 @@
+openapi: 3.0.3
+info:
+  title: MataInk API
+  version: 0.1.0
+  description: >
+    REST API of the online comic library. Messages for users are in Ukrainian. Every error has the shape of
+    the Error schema. Request bodies are JSON and limited to 10 KB. Paths under /api/auth send Cache-Control: no-store.
+servers:
+  - url: /
+tags:
+  - name: Auth
+    description: Registration, login and sessions
+
+paths:
+  /api/health:
+    get:
+      summary: Health check
+      responses:
+        '200':
+          description: The API is running
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok] }
+
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Create a reader account and log in
+      description: >
+        The role is always "reader"; unknown properties (such as role) are ignored. The initial nickname is built from
+        the part of the e-mail before "@" and made unique ignoring letter case. Limit: 10 requests per hour per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201':
+          description: Account created and logged in
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/RefreshCookie' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409':
+          description: EMAIL_TAKEN - the e-mail is already registered (compared ignoring letter case)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503':
+          description: NICKNAME_UNAVAILABLE - no free nickname was found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in with e-mail and password
+      description: >
+        After 5 consecutive failures the login is locked for 15 minutes: the 5th failed attempt and every attempt during
+        the lock answer 429 LOGIN_LOCKED, even with the right password. E-mails without an account behave the same way.
+        Limit: 20 requests per 15 minutes per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Logged in
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/RefreshCookie' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: INVALID_CREDENTIALS - the same answer for every wrong e-mail or password
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error: { code: INVALID_CREDENTIALS, message: 'Невірний e-mail або пароль' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429':
+          description: LOGIN_LOCKED (too many failures for this e-mail) or RATE_LIMITED (too many requests from this IP)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate the refresh token and get a new access token
+      description: >
+        The presented refresh token is revoked and a new one is issued. Presenting a revoked token again revokes all
+        active tokens of that user. Every 401 clears the cookie. Limit: 100 requests per 15 minutes per IP.
+      security:
+        - refreshCookie: []
+      responses:
+        '200':
+          description: New tokens
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/RefreshCookie' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the current refresh token and clear the cookie
+      description: >
+        Succeeds also without a cookie or with an invalid one. An access token that was already issued stays valid
+        until it expires (at most 15 minutes).
+      security:
+        - refreshCookie: []
+        - {}
+      responses:
+        '204':
+          description: Logged out; the cookie is cleared
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: The current user
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The user of the access token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token, valid for 15 minutes
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: mataink_refresh
+      description: Refresh token, valid for 7 days
+
+  headers:
+    RefreshCookie:
+      description: >
+        mataink_refresh=<token>; HttpOnly; SameSite=Lax; Path=/api/auth; Max-Age=604800; Secure in production
+      schema: { type: string }
+
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [email, password, passwordConfirm]
+      properties:
+        email: { type: string, format: email, maxLength: 255, description: Trimmed; stored in lower case }
+        password:
+          type: string
+          format: password
+          minLength: 8
+          description: At least one letter and one digit; at most 72 bytes in UTF-8
+        passwordConfirm: { type: string, format: password, description: Must equal password }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, minLength: 1, maxLength: 255 }
+        password: { type: string, format: password, minLength: 1, maxLength: 1000 }
+    User:
+      type: object
+      required: [id, nickname, email, role, avatarUrl, balance, isAuthor]
+      properties:
+        id: { type: integer }
+        nickname: { type: string, minLength: 3, maxLength: 30 }
+        email: { type: string, format: email }
+        role: { type: string, enum: [reader, moderator] }
+        avatarUrl: { type: string, nullable: true }
+        balance: { type: integer, minimum: 0, description: Coins }
+        isAuthor: { type: boolean, description: The user has an author profile }
+    AuthResponse:
+      type: object
+      required: [accessToken, user]
+      properties:
+        accessToken: { type: string }
+        user: { $ref: '#/components/schemas/User' }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_ERROR
+                - INVALID_CREDENTIALS
+                - LOGIN_LOCKED
+                - EMAIL_TAKEN
+                - NICKNAME_UNAVAILABLE
+                - RATE_LIMITED
+                - UNAUTHORIZED
+                - FORBIDDEN
+                - NOT_FOUND
+                - PAYLOAD_TOO_LARGE
+                - INTERNAL_ERROR
+            message: { type: string, description: Ukrainian text for the user }
+            fields:
+              type: object
+              additionalProperties: { type: string }
+              description: Messages for single input fields
+
+  responses:
+    ValidationError:
+      description: VALIDATION_ERROR - invalid input or malformed JSON
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: UNAUTHORIZED - missing, expired or invalid token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    PayloadTooLarge:
+      description: PAYLOAD_TOO_LARGE - the body is over 10 KB
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: RATE_LIMITED - too many requests from this IP
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InternalError:
+      description: INTERNAL_ERROR - no details are exposed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

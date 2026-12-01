@@ -1,0 +1,198 @@
+// Registration, login and sessions (ТЗ 4.1.2, 4.2.2).
+import { randomUUID } from 'node:crypto'
+import bcrypt from 'bcrypt'
+import { isPasswordWithinMaxLength } from '@mataink/shared'
+import type { AuthResponse, UserDto } from '@mataink/shared'
+import type { TransactionRunner } from '../db/transaction.js'
+import { emailTakenError, invalidCredentialsError, loginLockedError, nicknameUnavailableError, unauthorizedError } from '../errors.js'
+import type { Logger } from '../logger.js'
+import type { UserRecord, UserRepository } from '../repositories/userRepository.js'
+import { createLoginAttemptTracker } from './loginAttemptTracker.js'
+import { nicknameCandidates } from './nickname.js'
+import { generateRefreshToken, hashRefreshToken } from './tokens.js'
+import type { AccessTokenService } from './tokens.js'
+
+// Must match COST in scripts/hash-password.mjs.
+export const BCRYPT_COST = 12
+export const MAX_LOGIN_ATTEMPTS = 5
+export const LOCK_SECONDS = 15 * 60
+const DEVICE_INFO_MAX_LENGTH = 200
+
+export interface RequestContext {
+  ip: string | undefined
+  userAgent: string | undefined
+}
+
+/** A new session: the response body and the refresh token that goes into the cookie. */
+export interface Session {
+  response: AuthResponse
+  refreshToken: string
+}
+
+export interface SecurityServiceDependencies {
+  users: UserRepository
+  runInTransaction: TransactionRunner
+  accessTokens: AccessTokenService
+  refreshTokenTtlSeconds: number
+  logger: Logger
+}
+
+const toUserDto = (user: UserRecord): UserDto => ({
+  id: user.id,
+  nickname: user.nickname,
+  email: user.email,
+  role: user.role,
+  avatarUrl: user.avatarUrl,
+  balance: user.balance,
+  isAuthor: user.isAuthor,
+})
+
+export function createSecurityService(deps: SecurityServiceDependencies) {
+  const { users, runInTransaction, accessTokens, refreshTokenTtlSeconds, logger } = deps
+  const unknownEmailAttempts = createLoginAttemptTracker({
+    maxAttempts: MAX_LOGIN_ATTEMPTS,
+    lockSeconds: LOCK_SECONDS,
+  })
+  // Compared against when there is no real hash to check, so every login path takes a similar time.
+  const dummyHash = bcrypt.hash(randomUUID(), BCRYPT_COST)
+
+  const newRefreshTokenRow = (userId: number, token: string, context: RequestContext) => ({
+    userId,
+    tokenHash: hashRefreshToken(token),
+    deviceInfo: context.userAgent?.slice(0, DEVICE_INFO_MAX_LENGTH) ?? null,
+    ttlSeconds: refreshTokenTtlSeconds,
+  })
+
+  const toSession = (user: UserRecord, refreshToken: string): Session => ({
+    response: {
+      accessToken: accessTokens.sign({ userId: user.id, role: user.role }),
+      user: toUserDto(user),
+    },
+    refreshToken,
+  })
+
+  async function startSession(userId: number, context: RequestContext): Promise<Session> {
+    const user = await users.findById(userId)
+    if (!user) {
+      throw unauthorizedError()
+    }
+    const refreshToken = generateRefreshToken()
+    await users.insertRefreshToken(newRefreshTokenRow(userId, refreshToken, context))
+    return toSession(user, refreshToken)
+  }
+
+  async function createReader(email: string, passwordHash: string, context: RequestContext): Promise<number> {
+    const localPart = email.slice(0, email.lastIndexOf('@'))
+    const storedEmail = email.toLowerCase()
+    // The unique indexes decide, so parallel registrations cannot create duplicates.
+    for (const nickname of nicknameCandidates(localPart)) {
+      const result = await users.insertReader(storedEmail, passwordHash, nickname)
+      if (result.ok) {
+        return result.userId
+      }
+      if (result.conflict === 'email') {
+        logger.info('register_email_taken', { ip: context.ip })
+        throw emailTakenError()
+      }
+    }
+    logger.error('register_nickname_unavailable', { ip: context.ip })
+    throw nicknameUnavailableError()
+  }
+
+  return {
+    /** The e-mail and password must already be validated by registerSchema. */
+    async register(email: string, password: string, context: RequestContext): Promise<Session> {
+      const passwordHash = await bcrypt.hash(password, BCRYPT_COST)
+      const userId = await createReader(email, passwordHash, context)
+      logger.info('register_success', { userId, ip: context.ip })
+      return startSession(userId, context)
+    },
+
+    async login(email: string, password: string, context: RequestContext): Promise<Session> {
+      const credentials = await users.findCredentialsByEmail(email)
+      const attempt = credentials
+        ? await users.reserveLoginAttempt(credentials.id, MAX_LOGIN_ATTEMPTS, LOCK_SECONDS)
+        : unknownEmailAttempts.reserve(email.toLowerCase())
+
+      const hash = credentials && attempt ? credentials.passwordHash : await dummyHash
+      const hashMatches = await bcrypt.compare(password, hash)
+      // bcrypt would accept a longer password that starts with the right 72 bytes.
+      const passwordIsValid = hashMatches && isPasswordWithinMaxLength(password)
+      const userId = credentials?.id
+
+      if (!attempt) {
+        logger.warn('login_rejected_locked', { userId, ip: context.ip })
+        throw loginLockedError()
+      }
+      if (!credentials || !passwordIsValid) {
+        logger.info('login_failure', { userId, ip: context.ip })
+        if (attempt.lockedNow) {
+          logger.warn('login_locked', { userId, ip: context.ip })
+          throw loginLockedError()
+        }
+        throw invalidCredentialsError()
+      }
+
+      await users.resetLoginAttempts(credentials.id)
+      logger.info('login_success', { userId, ip: context.ip })
+      return startSession(credentials.id, context)
+    },
+
+    /** Replaces a refresh token. Using a revoked one is treated as theft: all sessions of that user are ended. */
+    async refresh(refreshToken: string | undefined, context: RequestContext): Promise<Session> {
+      if (!refreshToken) {
+        throw unauthorizedError()
+      }
+      const tokenHash = hashRefreshToken(refreshToken)
+
+      // The failure cases return instead of throwing, so that the revocation after a reuse is committed.
+      const outcome = await runInTransaction(async (tx) => {
+        const userId = await users.consumeRefreshToken(tokenHash, tx)
+        if (userId === null) {
+          const known = await users.findRefreshToken(tokenHash, tx)
+          if (known?.revoked) {
+            await users.revokeAllRefreshTokens(known.userId, tx)
+            return { kind: 'reused' as const, userId: known.userId }
+          }
+          return { kind: 'invalid' as const }
+        }
+        const user = await users.findById(userId, tx)
+        if (!user) {
+          return { kind: 'invalid' as const }
+        }
+        const nextToken = generateRefreshToken()
+        await users.insertRefreshToken(newRefreshTokenRow(userId, nextToken, context), tx)
+        return { kind: 'rotated' as const, user, nextToken }
+      })
+
+      if (outcome.kind === 'rotated') {
+        return toSession(outcome.user, outcome.nextToken)
+      }
+      if (outcome.kind === 'reused') {
+        logger.warn('refresh_token_reuse', { userId: outcome.userId, ip: context.ip })
+      }
+      throw unauthorizedError()
+    },
+
+    /** Safe to call with a missing or already invalid token. */
+    async logout(refreshToken: string | undefined, context: RequestContext): Promise<void> {
+      if (!refreshToken) {
+        return
+      }
+      const userId = await users.consumeRefreshToken(hashRefreshToken(refreshToken))
+      if (userId !== null) {
+        logger.info('logout', { userId, ip: context.ip })
+      }
+    },
+
+    async getCurrentUser(userId: number): Promise<UserDto> {
+      const user = await users.findById(userId)
+      if (!user) {
+        throw unauthorizedError()
+      }
+      return toUserDto(user)
+    },
+  }
+}
+
+export type SecurityService = ReturnType<typeof createSecurityService>
