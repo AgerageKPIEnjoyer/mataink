@@ -13,6 +13,10 @@ export interface RateLimitSettings {
   login: RateLimitRule
   register: RateLimitRule
   refresh: RateLimitRule
+  /** Public GET endpoints: catalog, search, comic page, reading. */
+  read: RateLimitRule
+  /** Counting episode views; stricter, because guests can call it without logging in. */
+  view: RateLimitRule
 }
 
 const MINUTE = 60_000
@@ -22,6 +26,8 @@ export const DEFAULT_RATE_LIMITS: RateLimitSettings = {
   register: { windowMs: 60 * MINUTE, limit: 10 },
   // Generous: every page load of a visitor tries to restore the session.
   refresh: { windowMs: 15 * MINUTE, limit: 100 },
+  read: { windowMs: MINUTE, limit: 300 },
+  view: { windowMs: MINUTE, limit: 30 },
 }
 
 export function createRateLimiters(
@@ -44,5 +50,7 @@ export function createRateLimiters(
     login: create('login', settings.login),
     register: create('register', settings.register),
     refresh: create('refresh', settings.refresh),
+    read: create('read', settings.read),
+    view: create('view', settings.view),
   }
 }

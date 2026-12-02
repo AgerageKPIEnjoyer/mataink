@@ -9,7 +9,11 @@ export interface StorageClient {
   putObject(key: string, body: Uint8Array, contentType: string): Promise<void>
   getObject(key: string): Promise<Uint8Array>
   deleteObject(key: string): Promise<void>
-  presignGetUrl(key: string, expiresInSeconds?: number): Promise<string>
+  /**
+   * With a fixed signingDate the link is the same on every call, which lets browsers cache the object;
+   * the link then expires expiresInSeconds after that date, not after the call.
+   */
+  presignGetUrl(key: string, expiresInSeconds?: number, signingDate?: Date): Promise<string>
   /** The uploader must send exactly this Content-Type. Size and file content are NOT restricted by the URL. */
   presignPutUrl(key: string, contentType: string, expiresInSeconds?: number): Promise<string>
   destroy(): void
@@ -55,9 +59,12 @@ export function createStorageClient(config: StorageConfig): StorageClient {
       await s3.send(new DeleteObjectCommand({ Bucket, Key: key }))
     },
 
-    async presignGetUrl(key, expiresInSeconds = MAX_PRESIGN_TTL_SECONDS) {
+    async presignGetUrl(key, expiresInSeconds = MAX_PRESIGN_TTL_SECONDS, signingDate) {
       assertTtl(expiresInSeconds)
-      return getSignedUrl(s3, new GetObjectCommand({ Bucket, Key: key }), { expiresIn: expiresInSeconds })
+      return getSignedUrl(s3, new GetObjectCommand({ Bucket, Key: key }), {
+        expiresIn: expiresInSeconds,
+        signingDate,
+      })
     },
 
     async presignPutUrl(key, contentType, expiresInSeconds = MAX_PRESIGN_TTL_SECONDS) {

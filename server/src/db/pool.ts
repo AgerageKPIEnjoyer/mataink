@@ -2,19 +2,39 @@ import pg from 'pg'
 import { describeError } from '../logger.js'
 import type { Logger } from '../logger.js'
 
-export function createPool(connectionString: string, logger: Logger): pg.Pool {
-  const pool = new pg.Pool({ connectionString, connectionTimeoutMillis: 5000 })
+// PostgreSQL loads the Ukrainian dictionary the first time a connection needs it: about 0.9 s and +68 MB of memory
+// per connection (measured, see README). Every new connection pays this once, here, instead of in a user's search.
+const WARM_UP_SQL = "SELECT to_tsvector('uk_en', 'прогрів словника')"
+
+export function createPool(connectionString: string, logger: Logger, max: number): pg.Pool {
+  const pool = new pg.Pool({
+    connectionString,
+    max,
+    connectionTimeoutMillis: 5000,
+    // Warmed connections are kept: closing an idle one would throw its loaded dictionary away.
+    idleTimeoutMillis: 0,
+  })
   // Without a listener, an error on an idle connection would crash the process.
   pool.on('error', (error) => logger.error('db_connection_error', describeError(error)))
+  // Queued first on the new connection, so the query that asked for it simply waits behind the warm-up.
+  pool.on('connect', (client) => {
+    client.query(WARM_UP_SQL).catch((error: unknown) => logger.error('db_warm_up_failed', describeError(error)))
+  })
   return pool
 }
 
-/** Logs whether the database is reachable at startup. The API keeps running either way. */
-export async function logDatabaseState(pool: pg.Pool, logger: Logger): Promise<void> {
+/**
+ * Opens every connection of the pool at startup and waits for its warm-up, then logs how long it took.
+ * The API keeps running if the database is not reachable yet.
+ */
+export async function startPool(pool: pg.Pool, size: number, logger: Logger): Promise<void> {
+  const started = Date.now()
   try {
-    const client = await pool.connect()
-    client.release()
-    logger.info('db_connected')
+    const clients = await Promise.all(Array.from({ length: size }, () => pool.connect()))
+    // Queries on a connection run in order, so this returns after its warm-up has finished.
+    await Promise.all(clients.map((client) => client.query('SELECT 1')))
+    clients.forEach((client) => client.release())
+    logger.info('db_connected', { connections: size, warmUpMs: Date.now() - started })
   } catch (error) {
     logger.error('db_connection_failed', describeError(error))
   }

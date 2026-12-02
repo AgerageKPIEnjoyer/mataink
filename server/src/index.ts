@@ -1,16 +1,19 @@
 import { createApp } from './app.js'
 import { loadConfig } from './config/env.js'
-import { createPool, logDatabaseState } from './db/pool.js'
+import { loadStorageConfig } from './config/storage.js'
+import { createPool, startPool } from './db/pool.js'
+import { createStorageClient } from './integrations/storage/storageClient.js'
 import { createLogger } from './logger.js'
 
 const config = loadConfig()
 const logger = createLogger(config.logDir)
-const pool = createPool(config.databaseUrl, logger)
+const pool = createPool(config.databaseUrl, logger, config.dbPoolMax)
+const storage = createStorageClient(loadStorageConfig())
 
-createApp({ config, pool, logger }).listen(config.port, (error) => {
+createApp({ config, pool, logger, storage }).listen(config.port, (error) => {
   if (error) {
     throw error
   }
   logger.info('server_started', { port: config.port })
 })
-void logDatabaseState(pool, logger)
+void startPool(pool, config.dbPoolMax, logger)

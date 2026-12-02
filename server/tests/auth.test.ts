@@ -15,6 +15,8 @@ let testApp: TestApp
 let app: Express
 
 beforeEach(async () => {
+  // Comics of other test files would block deleting their authors.
+  await pool.query('DELETE FROM comic')
   // Deleting (not TRUNCATE) keeps the moderator and cascades to refresh_token.
   await pool.query("DELETE FROM users WHERE role = 'reader'")
   await pool.query('DELETE FROM refresh_token')

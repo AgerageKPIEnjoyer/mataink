@@ -8,6 +8,8 @@ export interface AppConfig {
   port: number
   isProduction: boolean
   databaseUrl: string
+  /** Connections in the database pool. Each one holds about 68 MB of dictionary memory in PostgreSQL. */
+  dbPoolMax: number
   trustProxy: TrustProxySetting
   logDir: string
   auth: AuthConfig
@@ -38,10 +40,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (!databaseUrl) {
     throw new Error('DATABASE_URL is required')
   }
+  const dbPoolMax = Number(env.PG_POOL_MAX?.trim() || 5)
+  if (!Number.isInteger(dbPoolMax) || dbPoolMax < 1 || dbPoolMax > 50) {
+    throw new Error('PG_POOL_MAX must be an integer between 1 and 50')
+  }
   return {
     port,
     isProduction: env.NODE_ENV === 'production',
     databaseUrl,
+    dbPoolMax,
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
     logDir: env.LOG_DIR?.trim() || 'logs',
     auth: loadAuthConfig(env),

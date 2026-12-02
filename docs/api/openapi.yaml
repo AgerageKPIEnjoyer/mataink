@@ -10,6 +10,10 @@ servers:
 tags:
   - name: Auth
     description: Registration, login and sessions
+  - name: Catalog
+    description: Catalog, search and comic pages (public)
+  - name: Reader
+    description: Reading mode and view counting (public)
 
 paths:
   /api/health:
@@ -149,7 +153,180 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '500': { $ref: '#/components/responses/InternalError' }
 
+  /api/genres:
+    get:
+      tags: [Catalog]
+      summary: The genres of the platform handbook
+      responses:
+        '200':
+          description: The 8 genres, ordered by id
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Genre' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/comics:
+    get:
+      tags: [Catalog]
+      summary: The catalog and search, 20 comics per page
+      description: >
+        Only published comics that are not hidden. The text is searched with websearch_to_tsquery('uk_en', q) in the
+        title, the author names and the synopsis: whole words only (after stemming, English and Ukrainian), not parts of
+        a word. The genre filter keeps comics that have this genre among their genres. A page past the end returns an
+        empty list with the correct total. Public endpoints are limited to 300 requests per minute per IP.
+      parameters:
+        - name: q
+          in: query
+          description: Search text, trimmed; at most 100 characters. Empty means no text.
+          schema: { type: string, maxLength: 100 }
+        - name: genre
+          in: query
+          description: One genre id
+          schema: { type: integer, minimum: 1 }
+        - name: sort
+          in: query
+          description: >
+            relevance (only together with q), newest, or popular (sum of the views of the public episodes).
+            Default: relevance with q, newest without.
+          schema: { type: string, enum: [relevance, newest, popular] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 10000, default: 1 }
+      responses:
+        '200':
+          description: One page of comics
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ComicList' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/comics/{comicId}:
+    get:
+      tags: [Catalog]
+      summary: The page of a comic
+      description: >
+        A draft, a hidden or an unknown comic answers 404. A hidden comic is shown to a user who bought one of its
+        episodes (then only the purchased episodes are listed). The Authorization header is optional: without it the
+        viewer is a guest; an invalid or expired token is a 401, so that the client can refresh its session.
+      security:
+        - bearerAuth: []
+        - {}
+      parameters:
+        - { $ref: '#/components/parameters/ComicId' }
+      responses:
+        '200':
+          description: The comic
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ComicDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/comics/{comicId}/episodes:
+    get:
+      tags: [Catalog]
+      summary: The episodes of a comic, 10 per page, by number
+      description: >
+        Listed: approved or published episodes whose publication time has come and that are not hidden. A hidden
+        episode is listed for the user who bought it, and only for them. Covers and previews are signed links that
+        are the same for every request in a 5-minute window, so browsers can cache them.
+      security:
+        - bearerAuth: []
+        - {}
+      parameters:
+        - { $ref: '#/components/parameters/ComicId' }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 10000, default: 1 }
+      responses:
+        '200':
+          description: One page of episodes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EpisodeList' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/comics/{comicId}/episodes/{number}:
+    get:
+      tags: [Reader]
+      summary: An episode for the reading mode
+      description: >
+        A free episode, or a paid one the user bought, comes with signed links to its pages (valid for 900 seconds).
+        Any other paid episode answers 200 with locked = true and a reason, and with no pages and no links.
+        A moderator cannot buy episodes. Even the author of the comic needs a purchase for a paid episode.
+        Unknown, unreleased and hidden episodes (for anyone who did not buy them) answer 404. The answer is not
+        stored by shared caches.
+      security:
+        - bearerAuth: []
+        - {}
+      parameters:
+        - { $ref: '#/components/parameters/ComicId' }
+        - { $ref: '#/components/parameters/EpisodeNumber' }
+      responses:
+        '200':
+          description: The episode, readable or locked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EpisodeRead' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/comics/{comicId}/episodes/{number}/view:
+    post:
+      tags: [Reader]
+      summary: Count a view of an episode
+      description: >
+        A signed-in reader is counted at most once per 24 hours per episode (race-safe). A guest is counted on every
+        call: the client sends one call per episode per browser session. Moderators and locked episodes are not
+        counted (counted = false). Limited to 30 requests per minute per IP.
+      security:
+        - bearerAuth: []
+        - {}
+      parameters:
+        - { $ref: '#/components/parameters/ComicId' }
+        - { $ref: '#/components/parameters/EpisodeNumber' }
+      responses:
+        '200':
+          description: Whether the view was counted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [counted]
+                properties:
+                  counted: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
 components:
+  parameters:
+    ComicId:
+      name: comicId
+      in: path
+      required: true
+      description: A positive integer; anything else is a 404
+      schema: { type: integer, minimum: 1 }
+    EpisodeNumber:
+      name: number
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+
   securitySchemes:
     bearerAuth:
       type: http
@@ -231,7 +408,126 @@ components:
               additionalProperties: { type: string }
               description: Messages for single input fields
 
+    Genre:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+    PageInfo:
+      type: object
+      required: [page, pageSize, total, totalPages]
+      properties:
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer, description: 0 when there is nothing }
+    ComicListItem:
+      type: object
+      required: [id, title, coverUrl, genres, authors, averageRating]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        coverUrl: { type: string, nullable: true, description: Signed link }
+        genres:
+          type: array
+          items: { $ref: '#/components/schemas/Genre' }
+        authors: { type: array, items: { type: string }, description: Names from the credits }
+        averageRating: { type: number, nullable: true, description: One decimal digit; null when nobody rated }
+    ComicList:
+      allOf:
+        - { $ref: '#/components/schemas/PageInfo' }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/ComicListItem' }
+    ComicDetail:
+      type: object
+      required: [id, title, synopsis, coverUrl, genres, credits, averageRating, ratingsCount, viewsCount, episodesCount, author]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        synopsis: { type: string }
+        coverUrl: { type: string, nullable: true }
+        genres:
+          type: array
+          items: { $ref: '#/components/schemas/Genre' }
+        credits:
+          type: array
+          items:
+            type: object
+            required: [name, role]
+            properties:
+              name: { type: string }
+              role: { type: string }
+        averageRating: { type: number, nullable: true }
+        ratingsCount: { type: integer }
+        viewsCount: { type: integer, description: Sum of the views of the public episodes }
+        episodesCount: { type: integer, description: Episodes this viewer sees in the list }
+        author:
+          type: object
+          required: [nickname, avatarUrl, bio, socialLinks]
+          properties:
+            nickname: { type: string }
+            avatarUrl: { type: string, nullable: true }
+            bio: { type: string, nullable: true }
+            socialLinks: { type: array, items: { type: string, format: uri }, description: Valid http(s) links only }
+    EpisodeListItem:
+      type: object
+      required: [number, title, previewUrl, publishedAt, likesCount, access, price, purchased]
+      properties:
+        number: { type: integer }
+        title: { type: string }
+        previewUrl: { type: string, nullable: true }
+        publishedAt: { type: string, format: date-time, description: The planned publication time if set, otherwise the creation time }
+        likesCount: { type: integer }
+        access: { type: string, enum: [free, paid] }
+        price: { type: integer, nullable: true, description: Coins; null for a free episode }
+        purchased: { type: boolean, description: Always false for a guest }
+    EpisodeList:
+      allOf:
+        - { $ref: '#/components/schemas/PageInfo' }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/EpisodeListItem' }
+    EpisodeRead:
+      type: object
+      required: [comicId, comicTitle, number, title, access, price, prevNumber, nextNumber, locked]
+      properties:
+        comicId: { type: integer }
+        comicTitle: { type: string }
+        number: { type: integer }
+        title: { type: string }
+        access: { type: string, enum: [free, paid] }
+        price: { type: integer, nullable: true }
+        prevNumber: { type: integer, nullable: true, description: Nearest earlier episode this viewer can see }
+        nextNumber: { type: integer, nullable: true }
+        locked: { type: boolean }
+        lockReason:
+          type: string
+          enum: [login_required, purchase_required, moderator_cannot_purchase]
+          description: Present only when locked
+        pages:
+          type: array
+          description: Present only when not locked
+          items:
+            type: object
+            required: [pageNumber, url]
+            properties:
+              pageNumber: { type: integer }
+              url: { type: string, description: Signed link, valid for 900 seconds }
+
   responses:
+    NotFound:
+      description: NOT_FOUND - the item does not exist, is not published, or is hidden from this viewer
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     ValidationError:
       description: VALIDATION_ERROR - invalid input or malformed JSON
       content:

@@ -111,6 +111,30 @@ describe('presigned GET', () => {
     expect((await readBytes(response)).equals(body)).toBe(true)
   })
 
+  it('gives the same link on every call when the signing date is fixed, and the link works', async () => {
+    const key = await upload()
+    const signingDate = new Date(Date.now() - 5 * 60_000)
+
+    const first = await storage.presignGetUrl(key, 900, signingDate)
+    const second = await storage.presignGetUrl(key, 900, signingDate)
+
+    expect(second).toBe(first)
+    expect(new URL(first).searchParams.get('X-Amz-Expires')).toBe('900')
+    const response = await fetch(first)
+    expect(response.status).toBe(200)
+    expect((await readBytes(response)).equals(body)).toBe(true)
+  })
+
+  it('expires 15 minutes after a fixed signing date, not after the call', async () => {
+    const key = await upload()
+
+    const stale = await storage.presignGetUrl(key, 900, new Date(Date.now() - 16 * 60_000))
+    const fresh = await storage.presignGetUrl(key, 900, new Date(Date.now() - 14 * 60_000))
+
+    expect((await fetch(stale)).status).toBe(403)
+    expect((await fetch(fresh)).status).toBe(200)
+  })
+
   // Back-dating the signature tests the 15 minute window without waiting for it.
   it.each([
     { ageMinutes: 14, status: 200 },
