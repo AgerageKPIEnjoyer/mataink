@@ -4,7 +4,8 @@ info:
   version: 0.1.0
   description: >
     REST API of the online comic library. Messages for users are in Ukrainian. Every error has the shape of
-    the Error schema. Request bodies are JSON and limited to 10 KB. Paths under /api/auth send Cache-Control: no-store.
+    the Error schema. Request bodies are JSON and limited to 10 KB. Paths under /api/auth and the money paths send
+    Cache-Control: no-store. Money is counted in whole coins.
 servers:
   - url: /
 tags:
@@ -14,6 +15,10 @@ tags:
     description: Catalog, search and comic pages (public)
   - name: Reader
     description: Reading mode and view counting (public)
+  - name: Finance
+    description: Coin packages, top-up, episode purchase and the history of operations
+  - name: Payment gateway
+    description: Calls of the payment provider, and the emulated provider of the training implementation
 
 paths:
   /api/health:
@@ -262,9 +267,9 @@ paths:
       tags: [Reader]
       summary: An episode for the reading mode
       description: >
-        A free episode, or a paid one the user bought, comes with signed links to its pages (valid for 900 seconds).
-        Any other paid episode answers 200 with locked = true and a reason, and with no pages and no links.
-        A moderator cannot buy episodes. Even the author of the comic needs a purchase for a paid episode.
+        A free episode, a paid one the user bought, or an episode of the user's own comic comes with signed links to
+        its pages (valid for 900 seconds). Any other paid episode answers 200 with locked = true, a reason, the number
+        of pages and the preview, and with no pages and no page links. A moderator cannot buy episodes.
         Unknown, unreleased and hidden episodes (for anyone who did not buy them) answer 404. The answer is not
         stored by shared caches.
       security:
@@ -310,6 +315,254 @@ paths:
                   counted: { type: boolean }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/coin-packages:
+    get:
+      tags: [Finance]
+      summary: The coin packages on sale
+      description: Public, so that guests can look at the price list. Limited with the other public reads.
+      responses:
+        '200':
+          description: The active packages, smallest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CoinPackages' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/payments/top-up:
+    post:
+      tags: [Finance]
+      summary: Start a coin top-up
+      description: >
+        Registers a payment at the gateway and a pending operation. The client sends only a package id; coins and price
+        are taken from the server. Nothing is credited until the gateway webhook arrives. Limit: 10 requests per hour
+        per user.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TopUpRequest' }
+      responses:
+        '201':
+          description: The payment was created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TopUpResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ReaderOnly' }
+        '404':
+          description: PACKAGE_NOT_FOUND - no active package with this id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/payments/{id}:
+    get:
+      tags: [Finance]
+      summary: The state of an own top-up
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The transactionId of the top-up
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: The state of the payment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ReaderOnly' }
+        '404':
+          description: NOT_FOUND - no such top-up of this user (also for another user's payment and for a purchase)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/payments/webhook:
+    post:
+      tags: [Payment gateway]
+      summary: The result of a payment, reported by the gateway
+      description: >
+        No login: the signature authenticates the call. X-Signature is the hex form of
+        HMAC-SHA256(PAYMENT_WEBHOOK_SECRET, X-Timestamp + "." + the exact bytes of the body). X-Timestamp is the Unix
+        time in seconds and may differ from the server clock by at most 300 seconds in either direction. The signature
+        is checked before the body is parsed. A pending payment becomes completed (the coins are credited) or failed,
+        and the user gets a notification. A repeated or contradicting message about a settled payment answers 200 and
+        changes nothing. The body is limited to 10 KB. Limit: 600 requests per minute per IP.
+      parameters:
+        - name: X-Timestamp
+          in: header
+          required: true
+          schema: { type: string, pattern: '^\d{1,12}$' }
+        - name: X-Signature
+          in: header
+          required: true
+          schema: { type: string, pattern: '^[0-9a-fA-F]{64}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentEvent' }
+      responses:
+        '200':
+          description: Accepted (also for a message that had already been applied)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received]
+                properties:
+                  received: { type: boolean, enum: [true] }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: INVALID_SIGNATURE - missing headers, wrong signature or a timestamp outside the allowed window
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - no payment with this providerPaymentId
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/sandbox/payments/{providerPaymentId}/complete:
+    post:
+      tags: [Payment gateway]
+      summary: Training mode only - decide the result of an own payment
+      description: >
+        Exists only with PAYMENT_SANDBOX=true; otherwise the path answers 404. Stands in for the payment window of
+        Google Pay / Apple Pay: the emulated gateway sends the signed webhook to the API over HTTP. Limit: 30 requests
+        per minute per user.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: providerPaymentId
+          in: path
+          required: true
+          schema: { type: string, maxLength: 100 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome]
+              properties:
+                outcome: { type: string, enum: [succeeded, failed] }
+      responses:
+        '200':
+          description: The webhook was delivered and accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [delivered]
+                properties:
+                  delivered: { type: boolean, enum: [true] }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ReaderOnly' }
+        '404':
+          description: NOT_FOUND - no such payment of this user, or the training mode is off
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502':
+          description: PAYMENT_GATEWAY_ERROR - the webhook could not be delivered; the payment stays pending
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/comics/{comicId}/episodes/{number}/purchase:
+    post:
+      tags: [Finance]
+      summary: Buy a paid episode with coins
+      description: >
+        One database transaction: debit, access, ledger entry and the author's earned coins. Safe to repeat: for an
+        episode that is already bought the answer is 200 with alreadyPurchased = true and nothing is charged, even if
+        the price has changed or sales were blocked since. The price charged is the one on the server; expectedPrice
+        only guards against buying at a price the user did not see. Checks, in this order: the episode is visible (404),
+        already bought (200), free, own comic, sales blocked, price, balance. Limit: 30 requests per minute per user.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: '#/components/parameters/ComicId' }
+        - { $ref: '#/components/parameters/EpisodeNumber' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PurchaseRequest' }
+      responses:
+        '200':
+          description: The episode is bought
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PurchaseResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '402':
+          description: INSUFFICIENT_FUNDS - not enough coins
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error:
+                  code: INSUFFICIENT_FUNDS
+                  message: 'Недостатньо монет на балансі'
+                  details: { required: 10, balance: 4, missing: 6 }
+        '403': { $ref: '#/components/responses/ReaderOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: >
+            EPISODE_FREE (nothing to buy), OWN_EPISODE (the user is the author), PURCHASES_BLOCKED (a moderator stopped
+            sales of this comic) or PRICE_CHANGED (details.price is the current price)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/transactions:
+    get:
+      tags: [Finance]
+      summary: The user's own operations, newest first, 10 per page
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 10000, default: 1 }
+      responses:
+        '200':
+          description: One page of operations
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransactionList' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ReaderOnly' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
 
@@ -401,12 +654,26 @@ components:
                 - FORBIDDEN
                 - NOT_FOUND
                 - PAYLOAD_TOO_LARGE
+                - PACKAGE_NOT_FOUND
+                - EPISODE_FREE
+                - OWN_EPISODE
+                - PURCHASES_BLOCKED
+                - PRICE_CHANGED
+                - INSUFFICIENT_FUNDS
+                - INVALID_SIGNATURE
+                - PAYMENT_GATEWAY_ERROR
                 - INTERNAL_ERROR
             message: { type: string, description: Ukrainian text for the user }
             fields:
               type: object
               additionalProperties: { type: string }
               description: Messages for single input fields
+            details:
+              type: object
+              additionalProperties: { type: number }
+              description: >
+                Numbers the client needs: price for PRICE_CHANGED; required, balance and missing for
+                INSUFFICIENT_FUNDS
 
     Genre:
       type: object
@@ -512,6 +779,8 @@ components:
           type: string
           enum: [login_required, purchase_required, moderator_cannot_purchase]
           description: Present only when locked
+        pageCount: { type: integer, description: Present only when locked }
+        previewUrl: { type: string, nullable: true, description: Signed link to the preview; present only when locked }
         pages:
           type: array
           description: Present only when not locked
@@ -522,7 +791,105 @@ components:
               pageNumber: { type: integer }
               url: { type: string, description: Signed link, valid for 900 seconds }
 
+    CoinPackages:
+      type: object
+      required: [packages, paymentMode]
+      properties:
+        paymentMode: { type: string, enum: [sandbox, live] }
+        packages:
+          type: array
+          items:
+            type: object
+            required: [id, coins, priceUah, popular]
+            properties:
+              id: { type: integer }
+              coins: { type: integer, minimum: 1 }
+              priceUah: { type: number }
+              popular: { type: boolean, description: Decoration only }
+    TopUpRequest:
+      type: object
+      required: [packageId, method]
+      properties:
+        packageId: { type: integer, minimum: 1 }
+        method: { type: string, enum: [google_pay, apple_pay] }
+    TopUpResponse:
+      type: object
+      required: [transactionId, status, providerPaymentId]
+      properties:
+        transactionId: { type: integer }
+        status: { type: string, enum: [pending] }
+        providerPaymentId: { type: string }
+    PaymentStatus:
+      type: object
+      required: [id, status, coins]
+      properties:
+        id: { type: integer }
+        status: { type: string, enum: [pending, completed, failed] }
+        coins: { type: integer }
+    PaymentEvent:
+      type: object
+      required: [providerPaymentId, status]
+      properties:
+        providerPaymentId: { type: string, minLength: 1, maxLength: 100 }
+        status: { type: string, enum: [succeeded, failed] }
+    PurchaseRequest:
+      type: object
+      required: [expectedPrice]
+      properties:
+        expectedPrice: { type: integer, minimum: 1, maximum: 100 }
+    PurchaseResponse:
+      type: object
+      required: [purchased, alreadyPurchased, balance]
+      properties:
+        purchased: { type: boolean, enum: [true] }
+        alreadyPurchased: { type: boolean, description: True when nothing was charged this time }
+        balance: { type: integer, minimum: 0 }
+    Transaction:
+      type: object
+      required: [id, type, status, createdAt, coins, amountUah, episodeId, episode, comic]
+      properties:
+        id: { type: integer }
+        type: { type: string, enum: [top_up, purchase] }
+        status: { type: string, enum: [pending, completed, failed] }
+        createdAt: { type: string, format: date-time }
+        coins: { type: integer, description: Positive for a top-up, negative for a purchase }
+        amountUah: { type: number, nullable: true, description: Null for a purchase }
+        episodeId: { type: integer, nullable: true }
+        episode:
+          type: object
+          nullable: true
+          required: [number, title]
+          properties:
+            number: { type: integer }
+            title: { type: string }
+        comic:
+          type: object
+          nullable: true
+          required: [id, title]
+          properties:
+            id: { type: integer }
+            title: { type: string }
+    TransactionList:
+      allOf:
+        - { $ref: '#/components/schemas/PageInfo' }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Transaction' }
+
   responses:
+    ReaderOnly:
+      description: FORBIDDEN - only readers (and authors); a moderator has no balance and no operations
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    UserRateLimited:
+      description: RATE_LIMITED - too many requests of this user
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     NotFound:
       description: NOT_FOUND - the item does not exist, is not published, or is hidden from this viewer
       content:
