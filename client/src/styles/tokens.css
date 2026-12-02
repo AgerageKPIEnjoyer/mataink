@@ -19,3 +19,16 @@
   --font-body: Inter, system-ui, 'Segoe UI', Roboto, sans-serif;
   --font-logo: Newsreader, 'Source Serif 4', Georgia, 'Times New Roman', serif;
 }
+
+/* Catalog and reading mode */
+:root {
+  --color-star: #f5a623;
+  --color-tag-bg: #eef0f3;
+  --color-badge-paid-bg: #fcc419;
+  --color-success-bg: #e8f7ee;
+  --color-success-border: #9ad8b2;
+  --color-reader-bg: #050505;
+  --color-reader-bar: #111214;
+  --color-reader-text: #e7e9ee;
+  --color-reader-muted: #9aa0ad;
+}

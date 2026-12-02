@@ -1,0 +1,28 @@
+.rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.stars {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.on {
+  display: flex;
+  color: var(--color-star);
+}
+
+.off {
+  display: flex;
+  color: var(--color-border-strong);
+}
+
+.none {
+  font-size: 14px;
+  color: var(--color-muted);
+}

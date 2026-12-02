@@ -1,0 +1,43 @@
+.frame {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.pending {
+  min-height: 70vh;
+  background: #0d0e10;
+}
+
+/* width: auto keeps the natural width (never enlarged); max-width scales a wider image down to the window. */
+.image {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+}
+
+.failed {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 40vh;
+  color: var(--color-reader-muted);
+  background: #0d0e10;
+}
+
+.failed p {
+  margin: 0;
+}
+
+.retry {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 14px;
+  color: var(--color-reader-text);
+  background: #23252b;
+  border: 1px solid #343741;
+  border-radius: var(--radius);
+  cursor: pointer;
+}

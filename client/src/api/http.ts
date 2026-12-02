@@ -24,6 +24,11 @@ export interface RequestOptions {
   body?: unknown
   /** False for the endpoints where a 401 does not mean an expired access token. */
   refreshOn401?: boolean
+  /**
+   * True for public pages that also work without logging in. If the session turns out to be over (the refresh is
+   * rejected), the request is repeated once as a guest instead of failing.
+   */
+  publicPage?: boolean
 }
 
 /** Receives the user after a successful refresh, or null when the session has ended. */
@@ -128,8 +133,15 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       try {
         await refreshSession()
       } catch (refreshError) {
-        // An ended session surfaces as the original 401; other failures (network, 429) as themselves.
-        throw refreshError instanceof ApiError && refreshError.status === 401 ? error : refreshError
+        // Other failures (network, 429) surface as themselves; they do not mean the session is over.
+        if (!(refreshError instanceof ApiError) || refreshError.status !== 401) {
+          throw refreshError
+        }
+        if (options.publicPage) {
+          return send<T>(path, options, null)
+        }
+        // An ended session surfaces as the original 401.
+        throw error
       }
     }
     return send<T>(path, options, getAccessToken())

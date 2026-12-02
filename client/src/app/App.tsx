@@ -2,9 +2,12 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { GuestOnly, RequireAuth } from '../components/RouteGuards.tsx'
 import { AuthProvider } from '../features/auth/AuthProvider.tsx'
 import { CatalogPage } from '../pages/CatalogPage.tsx'
+import { ComicPage } from '../pages/ComicPage.tsx'
 import { LoginPage } from '../pages/LoginPage.tsx'
 import { ProtectedPlaceholderPage } from '../pages/ProtectedPlaceholderPage.tsx'
+import { ReaderPage } from '../pages/ReaderPage.tsx'
 import { RegisterPage } from '../pages/RegisterPage.tsx'
+import { SearchPage } from '../pages/SearchPage.tsx'
 import { Layout } from './Layout.tsx'
 
 export default function App() {
@@ -12,8 +15,12 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
+          {/* The reading mode has its own bar instead of the header. */}
+          <Route path="comics/:comicId/episodes/:number" element={<ReaderPage />} />
           <Route element={<Layout />}>
             <Route index element={<CatalogPage />} />
+            <Route path="search" element={<SearchPage />} />
+            <Route path="comics/:comicId" element={<ComicPage />} />
             <Route element={<GuestOnly />}>
               <Route path="login" element={<LoginPage />} />
               <Route path="register" element={<RegisterPage />} />

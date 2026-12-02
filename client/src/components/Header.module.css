@@ -32,14 +32,22 @@
   border-radius: var(--radius);
 }
 
-.searchIcon {
+.searchButton {
   position: absolute;
   top: 50%;
-  right: 13px;
+  right: 6px;
   display: flex;
+  padding: 7px;
   color: var(--color-placeholder);
+  background: none;
+  border: 0;
+  border-radius: 6px;
   transform: translateY(-50%);
-  pointer-events: none;
+  cursor: pointer;
+}
+
+.searchButton:hover {
+  color: var(--color-ink);
 }
 
 .actions {

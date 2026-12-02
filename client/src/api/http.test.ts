@@ -9,19 +9,22 @@ const unauthorized = () => json(401, { error: { code: 'UNAUTHORIZED', message: '
 
 let refreshCalls: number
 let refreshResponse: () => Response
-const fetchMock = vi.fn(async (path: string, init: RequestInit) => {
+const defaultFetch = async (path: string, init: RequestInit) => {
   if (path === '/api/auth/refresh') {
     refreshCalls += 1
     return refreshResponse()
   }
   const authorization = (init.headers as Record<string, string>).Authorization
   return authorization === 'Bearer fresh' ? json(200, user) : unauthorized()
-})
+}
+const fetchMock = vi.fn(defaultFetch)
 
 beforeEach(() => {
   refreshCalls = 0
   refreshResponse = () => json(200, { accessToken: 'fresh', user })
-  fetchMock.mockClear()
+  // Back to the default behaviour: a test may have replaced it.
+  fetchMock.mockReset()
+  fetchMock.mockImplementation(defaultFetch)
   vi.stubGlobal('fetch', fetchMock)
   setAccessToken('stale')
 })
@@ -88,6 +91,67 @@ describe('request', () => {
 
     expect(listener).not.toHaveBeenCalled()
     unsubscribe()
+  })
+
+  describe('a public page after the session has ended', () => {
+    const requestsFor = (path: string) => fetchMock.mock.calls.filter(([url]) => url === path)
+    const authorizationOf = (call: unknown[]) => ((call[1] as RequestInit).headers as Record<string, string>).Authorization
+
+    beforeEach(() => {
+      refreshResponse = unauthorized
+      // A public page answers a guest, and rejects an expired token.
+      fetchMock.mockImplementation(async (path: string, init: RequestInit) => {
+        if (path === '/api/auth/refresh') {
+          refreshCalls += 1
+          return refreshResponse()
+        }
+        return (init.headers as Record<string, string>).Authorization ? unauthorized() : json(200, { guest: true })
+      })
+    })
+
+    it('is repeated once as a guest, without the token', async () => {
+      const result = await request('/api/comics/1', { publicPage: true })
+
+      expect(result).toEqual({ guest: true })
+      const calls = requestsFor('/api/comics/1')
+      expect(calls).toHaveLength(2)
+      expect(authorizationOf(calls[0]!)).toBe('Bearer stale')
+      expect(authorizationOf(calls[1]!)).toBeUndefined()
+      expect(refreshCalls).toBe(1)
+      expect(getAccessToken()).toBeNull()
+    })
+
+    it('lets the user interface know that the session is over', async () => {
+      const listener = vi.fn()
+      const unsubscribe = subscribeToSession(listener)
+
+      await request('/api/comics/1', { publicPage: true })
+
+      expect(listener).toHaveBeenCalledWith(null)
+      unsubscribe()
+    })
+
+    it('is not done for a page that needs the login', async () => {
+      await expect(request('/api/auth/me')).rejects.toMatchObject({ status: 401 })
+      expect(requestsFor('/api/auth/me')).toHaveLength(1)
+    })
+
+    it('is not done when the refresh failed for another reason', async () => {
+      refreshResponse = () => json(503, { error: { code: 'INTERNAL_ERROR', message: 'Недоступно' } })
+
+      await expect(request('/api/comics/1', { publicPage: true })).rejects.toMatchObject({ status: 503 })
+      expect(requestsFor('/api/comics/1')).toHaveLength(1)
+    })
+
+    it('is not repeated again when the guest request fails', async () => {
+      fetchMock.mockImplementation(async (path: string) =>
+        path === '/api/auth/refresh' ? unauthorized() : json(500, { error: { code: 'INTERNAL_ERROR', message: 'Помилка' } }),
+      )
+      fetchMock.mockImplementationOnce(async () => unauthorized())
+
+      await expect(request('/api/comics/1', { publicPage: true })).rejects.toMatchObject({ status: 500 })
+      expect(requestsFor('/api/comics/1')).toHaveLength(2)
+    })
   })
 
   it('does not refresh when the 401 is the answer itself, such as a failed login', async () => {

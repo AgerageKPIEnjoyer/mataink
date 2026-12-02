@@ -1,0 +1,33 @@
+.nav {
+  margin-bottom: 18px;
+  font-size: 12px;
+}
+
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item + .item::before {
+  margin-right: 6px;
+  content: '›';
+  color: var(--color-placeholder);
+}
+
+.link {
+  color: var(--color-muted);
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.current {
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}

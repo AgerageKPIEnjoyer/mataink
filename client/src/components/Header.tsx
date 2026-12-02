@@ -1,8 +1,9 @@
 // Shared page header (screen 4.1 for a guest; 4.7 for a reader; 4.11 and 4.18 for a moderator).
-// Search, "Монети" and the bell have no behaviour yet.
+// "Монети" and the bell have no behaviour yet.
 import { Link } from 'react-router'
 import { useAuth } from '../features/auth/useAuth.ts'
-import { BellIcon, SearchIcon } from './icons.tsx'
+import { BellIcon } from './icons.tsx'
+import { HeaderSearch } from './HeaderSearch.tsx'
 import { UserMenu } from './UserMenu.tsx'
 import styles from './Header.module.css'
 
@@ -56,12 +57,7 @@ export function Header() {
       <Link to="/" className={styles.logo}>
         MataInk
       </Link>
-      <form role="search" className={styles.search} onSubmit={(event) => event.preventDefault()}>
-        <input type="search" className={styles.searchInput} placeholder="Пошук коміксів..." aria-label="Пошук коміксів" />
-        <span className={styles.searchIcon}>
-          <SearchIcon />
-        </span>
-      </form>
+      <HeaderSearch />
       {/* Empty while the session is being restored, so a logged-in user never sees the guest buttons. */}
       <nav className={styles.actions}>
         {status === 'guest' && <GuestActions />}

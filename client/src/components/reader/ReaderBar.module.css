@@ -1,0 +1,177 @@
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--color-reader-bar);
+  border-bottom: 1px solid #23252b;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 0 clamp(12px, 3vw, 28px);
+  color: var(--color-reader-text);
+}
+
+.back,
+.logo,
+.login {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--color-reader-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.back:hover,
+.login:hover {
+  color: var(--color-reader-text);
+}
+
+.logo {
+  padding-left: 14px;
+  font-family: var(--font-logo);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--color-reader-text);
+  border-left: 1px solid #2a2d34;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title::before {
+  margin-right: 10px;
+  content: '·';
+  color: var(--color-reader-muted);
+}
+
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  background: #1b1d22;
+  border: 1px solid #2a2d34;
+  border-radius: 8px;
+}
+
+.step {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 30px;
+  color: var(--color-reader-text);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+a.step:hover {
+  background: #2a2d34;
+}
+
+.step:disabled {
+  color: #555a66;
+  cursor: default;
+}
+
+.current {
+  min-width: 80px;
+  font-size: 13px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.user {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+.account {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-ink);
+  background: var(--color-reader-text);
+  border-radius: 50%;
+}
+
+.nickname {
+  max-width: 12ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track {
+  height: 3px;
+  background: #23252b;
+}
+
+.fill {
+  height: 100%;
+  background: var(--color-link);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+@media (max-width: 760px) {
+  .row {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding-block: 8px;
+  }
+
+  .logo,
+  .nickname {
+    display: none;
+  }
+
+  .title {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .title::before {
+    content: none;
+  }
+
+  .steps {
+    order: 2;
+    margin-left: auto;
+  }
+
+  .user {
+    order: 1;
+    margin-left: 0;
+  }
+
+  .current {
+    min-width: 0;
+    padding: 0 6px;
+  }
+}
