@@ -23,3 +23,9 @@ export function RequireAuth() {
     <Navigate to="/login" replace state={{ from: `${pathname}${search}${hash}` }} />
   )
 }
+
+/** Pages of a reader's own data. Use inside RequireAuth; a moderator is not a reader (ТЗ 4.1.2-23). */
+export function ReaderOnly() {
+  const auth = useAuth()
+  return auth.status === 'authenticated' && auth.user.role === 'reader' ? <Outlet /> : <Navigate to="/" replace />
+}

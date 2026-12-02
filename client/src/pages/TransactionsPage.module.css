@@ -1,0 +1,211 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.balance {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.topUp {
+  height: 34px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  background: #000;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.card {
+  padding: 16px 24px 20px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.empty {
+  margin: 24px 0;
+  text-align: center;
+  color: var(--color-muted);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table th {
+  padding: 10px 10px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--color-muted);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.table td {
+  padding: 13px 10px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table .amountHead,
+.table .amount {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.date {
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.type {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.description {
+  overflow-wrap: anywhere;
+}
+
+.description a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.description a:hover {
+  color: var(--color-link);
+  text-decoration: underline;
+}
+
+.amount {
+  font-weight: 600;
+}
+
+.income {
+  color: var(--color-success);
+}
+
+.expense {
+  color: var(--color-ink);
+}
+
+.void {
+  color: var(--color-placeholder);
+}
+
+.status {
+  display: inline-block;
+  padding: 2px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.completed {
+  color: var(--color-text);
+  background: var(--color-tag-bg);
+  border-color: var(--color-border);
+}
+
+.pending {
+  color: #a16207;
+  background: #fefce8;
+  border-color: #fde68a;
+}
+
+.failed {
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
+}
+
+/* Narrow screens: every operation becomes a small card; the header row stays for screen readers only. */
+@media (max-width: 640px) {
+  .card {
+    padding: 4px 14px 16px;
+  }
+
+  .table,
+  .table tbody {
+    display: block;
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'type amount'
+      'description description'
+      'date state';
+    gap: 2px 12px;
+    align-items: center;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .table td {
+    padding: 0;
+    border: 0;
+  }
+
+  .date {
+    grid-area: date;
+    font-size: 12px;
+  }
+
+  .type {
+    grid-area: type;
+  }
+
+  .description {
+    grid-area: description;
+    font-size: 13px;
+  }
+
+  .amount {
+    grid-area: amount;
+  }
+
+  .state {
+    grid-area: state;
+    text-align: right;
+  }
+}

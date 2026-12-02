@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import * as authApi from '../../api/authApi.ts'
 import { AuthContext } from './authContext.ts'
 import type { AuthContextValue, AuthState } from './authContext.ts'
+import { withBalance, withUser } from './authState.ts'
 
 const GUEST: AuthState = { status: 'guest' }
 
@@ -39,9 +40,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const setBalance = useCallback((balance: number) => setState((current) => withBalance(current, balance)), [])
+  const refreshUser = useCallback(async () => {
+    const user = await authApi.getCurrentUser()
+    setState((current) => withUser(current, user))
+  }, [])
+
   const value = useMemo<AuthContextValue>(
     () => ({
       ...state,
+      setBalance,
+      refreshUser,
       async login(data) {
         const { user } = await authApi.login(data)
         setState({ status: 'authenticated', user })
@@ -56,7 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setState(GUEST)
       },
     }),
-    [state],
+    [state, setBalance, refreshUser],
   )
 
   return <AuthContext value={value}>{children}</AuthContext>

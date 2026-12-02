@@ -8,10 +8,12 @@ interface LockedPanelProps {
   comicId: string
   /** Where the login and registration pages return to afterwards. */
   returnTo: string
+  /** Opens the purchase window. */
+  onBuy: () => void
 }
 
 /** Shown instead of the pages of a paid episode that the viewer cannot read. */
-export function LockedPanel({ model, comicId, returnTo }: LockedPanelProps) {
+export function LockedPanel({ model, comicId, returnTo, onBuy }: LockedPanelProps) {
   return (
     <section className={styles.panel} aria-labelledby="locked-heading">
       <h2 id="locked-heading" className={styles.heading}>
@@ -29,13 +31,12 @@ export function LockedPanel({ model, comicId, returnTo }: LockedPanelProps) {
             Реєстрація
           </Link>
         )}
-        {model.actions.includes('buy-disabled') && (
-          <button type="button" className={styles.primary} disabled>
+        {model.actions.includes('buy') && (
+          <button type="button" className={styles.primary} onClick={onBuy}>
             Придбати
           </button>
         )}
       </div>
-      {model.note && <p className={styles.note}>{model.note}</p>}
       <Link to={comicPath(comicId)} className={styles.back}>
         До сторінки коміксу
       </Link>

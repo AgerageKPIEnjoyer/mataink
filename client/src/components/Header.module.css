@@ -89,13 +89,25 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 14px 3px 10px;
+  padding: 3px 10px;
+  font-family: inherit;
   font-size: 13px;
   font-weight: 700;
   color: var(--color-ink);
   background: var(--color-coin);
+  border: 0;
   border-radius: 999px;
   white-space: nowrap;
+  cursor: pointer;
+}
+
+.balance:hover {
+  filter: brightness(0.95);
+}
+
+.balanceAdd {
+  font-size: 15px;
+  line-height: 1;
 }
 
 .balanceMark {

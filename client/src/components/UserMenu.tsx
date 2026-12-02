@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import type { UserDto } from '@mataink/shared'
 import { ChevronDownIcon } from './icons.tsx'
 import styles from './UserMenu.module.css'
@@ -74,6 +75,12 @@ export function UserMenu({ user, onLogout }: UserMenuProps) {
           <button type="button" className={styles.item} disabled>
             Профіль
           </button>
+          {/* A moderator is not a reader and has no operations (ТЗ 4.1.1-07). */}
+          {user.role === 'reader' && (
+            <Link to="/transactions" className={styles.item} onClick={() => setOpen(false)}>
+              Історія операцій
+            </Link>
+          )}
           <button type="button" className={styles.item} onClick={handleLogout} disabled={loggingOut}>
             {loggingOut ? 'Вихід…' : 'Вийти'}
           </button>

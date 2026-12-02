@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
-import { GuestOnly, RequireAuth } from '../components/RouteGuards.tsx'
+import { TopUpProvider } from '../components/finance/TopUpProvider.tsx'
+import { GuestOnly, ReaderOnly, RequireAuth } from '../components/RouteGuards.tsx'
 import { AuthProvider } from '../features/auth/AuthProvider.tsx'
 import { CatalogPage } from '../pages/CatalogPage.tsx'
 import { ComicPage } from '../pages/ComicPage.tsx'
@@ -8,29 +9,35 @@ import { ProtectedPlaceholderPage } from '../pages/ProtectedPlaceholderPage.tsx'
 import { ReaderPage } from '../pages/ReaderPage.tsx'
 import { RegisterPage } from '../pages/RegisterPage.tsx'
 import { SearchPage } from '../pages/SearchPage.tsx'
+import { TransactionsPage } from '../pages/TransactionsPage.tsx'
 import { Layout } from './Layout.tsx'
 
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Routes>
-          {/* The reading mode has its own bar instead of the header. */}
-          <Route path="comics/:comicId/episodes/:number" element={<ReaderPage />} />
-          <Route element={<Layout />}>
-            <Route index element={<CatalogPage />} />
-            <Route path="search" element={<SearchPage />} />
-            <Route path="comics/:comicId" element={<ComicPage />} />
-            <Route element={<GuestOnly />}>
-              <Route path="login" element={<LoginPage />} />
-              <Route path="register" element={<RegisterPage />} />
+        <TopUpProvider>
+          <Routes>
+            {/* The reading mode has its own bar instead of the header. */}
+            <Route path="comics/:comicId/episodes/:number" element={<ReaderPage />} />
+            <Route element={<Layout />}>
+              <Route index element={<CatalogPage />} />
+              <Route path="search" element={<SearchPage />} />
+              <Route path="comics/:comicId" element={<ComicPage />} />
+              <Route element={<GuestOnly />}>
+                <Route path="login" element={<LoginPage />} />
+                <Route path="register" element={<RegisterPage />} />
+              </Route>
+              <Route element={<RequireAuth />}>
+                <Route path="protected" element={<ProtectedPlaceholderPage />} />
+                <Route element={<ReaderOnly />}>
+                  <Route path="transactions" element={<TransactionsPage />} />
+                </Route>
+              </Route>
+              <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
-            <Route element={<RequireAuth />}>
-              <Route path="protected" element={<ProtectedPlaceholderPage />} />
-            </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Route>
-        </Routes>
+          </Routes>
+        </TopUpProvider>
       </BrowserRouter>
     </AuthProvider>
   )

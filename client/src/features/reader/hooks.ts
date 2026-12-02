@@ -32,8 +32,14 @@ export function useEpisode(comicId: string, number: string) {
     }
   }, [request, refreshLinks])
 
+  /** Loads the episode again from scratch, e.g. after it was bought. A failure shows the usual retry. */
+  const reload = () => {
+    setFresh(null)
+    if (resource.status === 'success') resource.reload()
+  }
+
   const episode = fresh?.request === request ? fresh.episode : resource.status === 'success' ? resource.data : null
-  return { resource, episode, reportImageError, refreshLinks }
+  return { resource, episode, reportImageError, refreshLinks, reload }
 }
 
 const viewedKey = (comicId: string, number: string) => `viewed:${comicId}:${number}`

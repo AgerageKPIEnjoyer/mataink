@@ -6,13 +6,21 @@ export class ApiError extends Error {
   readonly status: number
   readonly code: ApiErrorCode | 'NETWORK_ERROR'
   readonly fields: Record<string, string> | undefined
+  readonly details: Record<string, number> | undefined
 
-  constructor(status: number, code: ApiError['code'], message: string, fields?: Record<string, string>) {
+  constructor(
+    status: number,
+    code: ApiError['code'],
+    message: string,
+    fields?: Record<string, string>,
+    details?: Record<string, number>,
+  ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
     this.fields = fields
+    this.details = details
   }
 }
 
@@ -76,6 +84,7 @@ async function send<T>(path: string, { method = 'GET', body }: RequestOptions, t
       error?.code ?? 'INTERNAL_ERROR',
       error?.message ?? GENERIC_ERROR_MESSAGE,
       error?.fields,
+      error?.details,
     )
   }
   if (payload === null) {

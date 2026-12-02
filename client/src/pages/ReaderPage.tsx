@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { ErrorMessage } from '../components/ErrorMessage.tsx'
-import { LockedPanel } from '../components/reader/LockedPanel.tsx'
+import { LockedEpisodeView } from '../components/reader/LockedEpisodeView.tsx'
 import { PageImage } from '../components/reader/PageImage.tsx'
 import { ReaderBar } from '../components/reader/ReaderBar.tsx'
 import { comicPath, episodePath } from '../features/catalog/paths.ts'
+import { useSessionKey } from '../features/auth/useSessionKey.ts'
 import { useEpisode, useScrollProgress, useViewCounter } from '../features/reader/hooks.ts'
 import { chapterLabel, pageLoading, readerContent } from '../features/reader/readerState.ts'
 import styles from './ReaderPage.module.css'
@@ -13,7 +14,8 @@ import styles from './ReaderPage.module.css'
 export function ReaderPage() {
   const { comicId = '', number = '' } = useParams()
   const { pathname } = useLocation()
-  const { resource, episode, reportImageError, refreshLinks } = useEpisode(comicId, number)
+  const { resource, episode, reportImageError, refreshLinks, reload } = useEpisode(comicId, number)
+  const session = useSessionKey()
   const progress = useScrollProgress<HTMLDivElement>()
   useViewCounter(comicId, number, episode)
 
@@ -56,7 +58,13 @@ export function ReaderPage() {
             </header>
 
             {content.kind === 'locked' ? (
-              <LockedPanel model={content.panel} comicId={comicId} returnTo={pathname} />
+              <LockedEpisodeView
+                key={`${comicId}/${number}/${session.key}`}
+                episode={content.episode}
+                panel={content.panel}
+                returnTo={pathname}
+                onPurchased={reload}
+              />
             ) : (
               <div className={styles.pages}>
                 {content.pages.map((page, index) => (

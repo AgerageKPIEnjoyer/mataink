@@ -56,10 +56,11 @@
   background: none;
   border: 0;
   border-radius: 6px;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.item:hover:enabled {
+.item:hover:not(:disabled) {
   background: var(--color-page);
 }
 

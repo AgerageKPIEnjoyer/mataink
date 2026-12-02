@@ -10,6 +10,10 @@ export type AuthContextValue = AuthState & {
   login(data: LoginRequest): Promise<void>
   register(data: RegisterRequest): Promise<void>
   logout(): Promise<void>
+  /** The new balance, known from the answer of a money operation. */
+  setBalance(balance: number): void
+  /** Loads the current user again, e.g. after a top-up changed the balance. */
+  refreshUser(): Promise<void>
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

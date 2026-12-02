@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { EpisodeReadResponse } from '@mataink/shared'
-import { chapterLabel, EAGER_PAGES, lockedPanelModel, pageLoading, readerContent, shouldCountView } from './readerState.ts'
+import {
+  chapterLabel,
+  EAGER_PAGES,
+  lockedPanelModel,
+  pageLoading,
+  readerContent,
+  shouldAutoOpenPurchase,
+  shouldCountView,
+} from './readerState.ts'
 
 const meta = {
   comicId: 1,
@@ -18,6 +26,8 @@ const locked = (lockReason: 'login_required' | 'purchase_required' | 'moderator_
   ...meta,
   locked: true,
   lockReason,
+  pageCount: 6,
+  previewUrl: null,
 })
 
 describe('readerContent: the locked rendering decision', () => {
@@ -43,12 +53,11 @@ describe('lockedPanelModel', () => {
     expect(model.message).toContain('10 C')
   })
 
-  it('shows the price and a disabled buy button to a reader', () => {
+  it('shows the price and a buy button to a reader', () => {
     const model = lockedPanelModel({ lockReason: 'purchase_required', price: 25 })
 
     expect(model.message).toContain('25 C')
-    expect(model.actions).toEqual(['buy-disabled'])
-    expect(model.note).toBe('Купівля епізодів стане доступною згодом.')
+    expect(model.actions).toEqual(['buy'])
   })
 
   it('offers a moderator nothing to buy', () => {
@@ -61,6 +70,15 @@ describe('lockedPanelModel', () => {
   it('copes with a missing price', () => {
     expect(lockedPanelModel({ lockReason: 'login_required', price: null }).message).not.toContain('null')
     expect(lockedPanelModel({ lockReason: 'purchase_required', price: null }).message).toContain('0 C')
+  })
+})
+
+describe('shouldAutoOpenPurchase', () => {
+  it('opens the purchase window only for a reader who can buy', () => {
+    expect(shouldAutoOpenPurchase({ lockReason: 'purchase_required', price: 10 })).toBe(true)
+    expect(shouldAutoOpenPurchase({ lockReason: 'login_required', price: 10 })).toBe(false)
+    expect(shouldAutoOpenPurchase({ lockReason: 'moderator_cannot_purchase', price: 10 })).toBe(false)
+    expect(shouldAutoOpenPurchase({ lockReason: 'purchase_required', price: null })).toBe(false)
   })
 })
 

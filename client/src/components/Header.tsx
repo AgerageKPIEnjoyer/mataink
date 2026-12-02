@@ -1,16 +1,18 @@
 // Shared page header (screen 4.1 for a guest; 4.7 for a reader; 4.11 and 4.18 for a moderator).
-// "Монети" and the bell have no behaviour yet.
+// «Монети» and the balance open the top-up window; the bell has no behaviour yet.
 import { Link } from 'react-router'
 import { useAuth } from '../features/auth/useAuth.ts'
+import { useOpenTopUp } from '../features/finance/topUpContext.ts'
 import { BellIcon } from './icons.tsx'
 import { HeaderSearch } from './HeaderSearch.tsx'
 import { UserMenu } from './UserMenu.tsx'
 import styles from './Header.module.css'
 
 function GuestActions() {
+  const openTopUp = useOpenTopUp()
   return (
     <>
-      <button type="button" className={styles.coins}>
+      <button type="button" className={styles.coins} onClick={() => openTopUp()}>
         <span className={styles.coinMark} aria-hidden="true">
           ₴
         </span>
@@ -28,18 +30,28 @@ function GuestActions() {
 
 function UserActions() {
   const auth = useAuth()
+  const openTopUp = useOpenTopUp()
   if (auth.status !== 'authenticated') return null
 
   return (
     <>
       {/* A moderator is not a reader and has no balance (ТЗ 4.1.2-23). */}
       {auth.user.role === 'reader' && (
-        <span className={styles.balance} title="Баланс монет">
+        <button
+          type="button"
+          className={styles.balance}
+          title="Поповнити баланс"
+          aria-label={`Баланс: ${auth.user.balance} C. Поповнити`}
+          onClick={() => openTopUp()}
+        >
           <span className={styles.balanceMark} aria-hidden="true">
             $
           </span>
           {auth.user.balance} C
-        </span>
+          <span className={styles.balanceAdd} aria-hidden="true">
+            +
+          </span>
+        </button>
       )}
       <button type="button" className={styles.bell} aria-label="Сповіщення">
         <BellIcon />
