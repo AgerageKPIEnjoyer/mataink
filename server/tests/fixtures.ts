@@ -51,6 +51,11 @@ export function createFixtures(pool: pg.Pool) {
   const fixtures = {
     /** Removes everything the tests created. The moderator from 03_moderator.sql stays. */
     async reset(): Promise<void> {
+      // Operations refer to users and episodes without cascading, so they go first.
+      await pool.query('DELETE FROM fin_transaction')
+      await pool.query('DELETE FROM notification')
+      // The three packages of 02_reference_data.sql stay.
+      await pool.query('DELETE FROM coin_package WHERE id > 3')
       await pool.query('DELETE FROM comic')
       await pool.query("DELETE FROM users WHERE role = 'reader'")
       await pool.query('UPDATE users SET failed_login_count = 0, locked_until = NULL')
@@ -166,6 +171,93 @@ export function createFixtures(pool: pg.Pool) {
         episodeId,
       ])
       return result.rows[0]!.views
+    },
+
+    async setBalance(userId: number, coins: number): Promise<void> {
+      await pool.query('UPDATE users SET balance = $2 WHERE id = $1', [userId, coins])
+    },
+
+    /** A reader with this many coins. */
+    async createBuyer(coins: number): Promise<number> {
+      const userId = await fixtures.createUser()
+      await fixtures.setBalance(userId, coins)
+      return userId
+    },
+
+    async balanceOf(userId: number): Promise<number> {
+      const result = await pool.query<{ balance: number }>('SELECT balance FROM users WHERE id = $1', [userId])
+      return result.rows[0]!.balance
+    },
+
+    async earnedBy(authorId: number): Promise<number> {
+      const result = await pool.query<{ earned: number }>(
+        'SELECT earned_coins AS earned FROM author_profile WHERE user_id = $1',
+        [authorId],
+      )
+      return result.rows[0]!.earned
+    },
+
+    async packageId(coins: number): Promise<number> {
+      const result = await pool.query<{ id: number }>('SELECT id FROM coin_package WHERE coins = $1 ORDER BY id', [coins])
+      return result.rows[0]!.id
+    },
+
+    async createPackage(coins: number, priceUah: number, isActive = true): Promise<number> {
+      const result = await pool.query<{ id: number }>(
+        'INSERT INTO coin_package (coins, price_uah, is_active) VALUES ($1, $2, $3) RETURNING id',
+        [coins, priceUah, isActive],
+      )
+      return result.rows[0]!.id
+    },
+
+    /** A top-up waiting for the gateway, as the API would have created it. */
+    async createPendingTopUp(userId: number, coins = 500): Promise<{ id: number; providerPaymentId: string }> {
+      const providerPaymentId = `sbx_fixture_${next()}`
+      const result = await pool.query<{ id: number }>(
+        `INSERT INTO fin_transaction (user_id, type, coins, amount_uah, package_id, status, provider_payment_id)
+         SELECT $1, 'top_up', coins, price_uah, id, 'pending', $3 FROM coin_package WHERE coins = $2 ORDER BY id LIMIT 1
+         RETURNING id::int AS id`,
+        [userId, coins, providerPaymentId],
+      )
+      return { id: result.rows[0]!.id, providerPaymentId }
+    },
+
+    /** The ledger of a user, oldest first. */
+    async operationsOf(userId: number) {
+      const result = await pool.query<{
+        type: string
+        status: string
+        coins: number
+        amountUah: number | null
+        packageId: number | null
+        episodeId: number | null
+        providerPaymentId: string | null
+      }>(
+        `SELECT type, status, coins, amount_uah::float8 AS "amountUah", package_id AS "packageId",
+                episode_id AS "episodeId", provider_payment_id AS "providerPaymentId"
+           FROM fin_transaction WHERE user_id = $1 ORDER BY id`,
+        [userId],
+      )
+      return result.rows
+    },
+
+    async notificationsOf(userId: number) {
+      const result = await pool.query<{ type: string; message: string; isRead: boolean }>(
+        'SELECT type, message, is_read AS "isRead" FROM notification WHERE user_id = $1 ORDER BY id',
+        [userId],
+      )
+      return result.rows
+    },
+
+    /** What reader_episode says about a user and an episode; null without a row. */
+    async accessOf(userId: number, episodeId: number) {
+      const result = await pool.query<{ purchased: boolean; pricePaid: number | null; liked: boolean; viewed: boolean }>(
+        `SELECT purchased_at IS NOT NULL AS purchased, price_paid AS "pricePaid", is_liked AS liked,
+                last_viewed_at IS NOT NULL AS viewed
+           FROM reader_episode WHERE user_id = $1 AND episode_id = $2`,
+        [userId, episodeId],
+      )
+      return result.rows[0] ?? null
     },
 
     async moderatorId(): Promise<number> {

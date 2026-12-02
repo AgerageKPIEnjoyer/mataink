@@ -3,7 +3,7 @@ import type { Express } from 'express'
 import request from 'supertest'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { createFixtures } from './fixtures.js'
-import { createTestApp, createTestPool } from './testApp.js'
+import { createTestApp, createTestPool, NO_RATE_LIMITS } from './testApp.js'
 
 const pool = createTestPool()
 const fx = createFixtures(pool)
@@ -150,13 +150,7 @@ describe('views that are not counted', () => {
 describe('rate limit', () => {
   it('is stricter than for reading', async () => {
     const limited = createTestApp(pool, {
-      rateLimits: {
-        login: { windowMs: 60_000, limit: 100 },
-        register: { windowMs: 60_000, limit: 100 },
-        refresh: { windowMs: 60_000, limit: 100 },
-        read: { windowMs: 60_000, limit: 100 },
-        view: { windowMs: 60_000, limit: 2 },
-      },
+      rateLimits: { ...NO_RATE_LIMITS, view: { windowMs: 60_000, limit: 2 } },
     }).app
     const send = () => request(limited).post(`/api/comics/${comicId}/episodes/1/view`)
 

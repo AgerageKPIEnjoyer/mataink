@@ -1,4 +1,4 @@
-// All SQL for the public catalog: comics, genres, episodes and view counting.
+// All SQL for the catalog: comics, genres, episodes and view counting.
 //
 // Visibility rules are defined once, as constant SQL fragments at the top of this file. The fragments contain no
 // user input: every value (ids, text, page numbers) is passed as a query parameter.
@@ -92,6 +92,11 @@ export interface EpisodeReadingRow {
   purchased: boolean
   prevNumber: number | null
   nextNumber: number | null
+  /** The author who owns the comic. */
+  ownerId: number
+  purchasesBlocked: boolean
+  pageCount: number
+  previewKey: string | null
 }
 
 export interface EpisodePageRow {
@@ -170,8 +175,8 @@ export function createComicRepository(db: Queryable) {
     },
 
     /** How the user may see this comic; null when it does not exist, is a draft, or is hidden from this user. */
-    async findComicAccess(comicId: number, userId: number | null): Promise<ComicAccess | null> {
-      const result = await db.query<{ access: ComicAccess | null }>(
+    async findComicAccess(comicId: number, userId: number | null, tx: Queryable = db): Promise<ComicAccess | null> {
+      const result = await tx.query<{ access: ComicAccess | null }>(
         `SELECT CASE
                     WHEN NOT c.is_hidden THEN 'full'
                     WHEN EXISTS (SELECT 1
@@ -248,10 +253,13 @@ export function createComicRepository(db: Queryable) {
       number: number,
       userId: number | null,
       access: ComicAccess,
+      tx: Queryable = db,
     ): Promise<EpisodeReadingRow | null> {
-      const result = await db.query<EpisodeReadingRow>(
+      const result = await tx.query<EpisodeReadingRow>(
         `SELECT e.id AS "episodeId", c.id AS "comicId", c.title AS "comicTitle", e.number, e.title,
                 e.access_type AS access, e.price,
+                c.owner_id AS "ownerId", c.purchases_blocked AS "purchasesBlocked", e.preview_url AS "previewKey",
+                (SELECT count(*)::int FROM episode_page ep WHERE ep.episode_id = e.id) AS "pageCount",
                 ${purchasedBy('e', USER)} AS purchased,
                 (SELECT max(p.number) FROM episode p
                   WHERE p.comic_id = e.comic_id AND p.number < e.number AND ${episodeVisibleTo('p', USER, MODE)}) AS "prevNumber",

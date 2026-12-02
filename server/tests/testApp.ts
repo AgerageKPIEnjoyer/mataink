@@ -3,6 +3,7 @@ import pg from 'pg'
 import { createApp } from '../src/app.js'
 import type { AppDependencies } from '../src/app.js'
 import { loadAuthConfig } from '../src/config/auth.js'
+import type { PaymentConfig } from '../src/config/payment.js'
 import { loadStorageConfig } from '../src/config/storage.js'
 import { createStorageClient } from '../src/integrations/storage/storageClient.js'
 import { createLoggerWithSink } from '../src/logger.js'
@@ -16,6 +17,17 @@ export const NO_RATE_LIMITS: RateLimitSettings = {
   refresh: unlimited,
   read: unlimited,
   view: unlimited,
+  topUp: unlimited,
+  purchase: unlimited,
+  sandbox: unlimited,
+  webhook: unlimited,
+}
+
+// Nothing listens at this address: tests that deliver sandbox webhooks pass the address of their own server.
+export const paymentConfig: PaymentConfig = {
+  webhookSecret: 'test-webhook-secret-test-webhook-secret-1',
+  sandbox: true,
+  webhookBaseUrl: 'http://127.0.0.1:1',
 }
 
 // Signing a link is local arithmetic: nothing here talks to the storage service.
@@ -37,7 +49,7 @@ export function createTestApp(
 ): TestApp {
   const logLines: string[] = []
   const app = createApp({
-    config: { auth: authConfig, isProduction: false, trustProxy: false, ...overrides.config },
+    config: { auth: authConfig, isProduction: false, payment: paymentConfig, trustProxy: false, ...overrides.config },
     pool,
     storage: testStorage,
     logger: createLoggerWithSink((_level, line) => logLines.push(line)),

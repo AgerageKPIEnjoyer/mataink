@@ -10,8 +10,9 @@ export interface ReaderServiceDependencies {
   storage: StorageService
 }
 
-/** Free episodes are open to everybody; a paid one only to the user who bought it. */
-const canRead = (episode: EpisodeReadingRow): boolean => episode.access === 'free' || episode.purchased
+/** Free episodes are open to everybody; a paid one only to the user who bought it and to the comic's own author. */
+const canRead = (episode: EpisodeReadingRow, auth: AuthContext | undefined): boolean =>
+  episode.access === 'free' || episode.purchased || episode.ownerId === auth?.userId
 
 function lockReason(auth: AuthContext | undefined): LockReason {
   if (!auth) {
@@ -49,9 +50,15 @@ export function createReaderService({ comics, storage }: ReaderServiceDependenci
         prevNumber: episode.prevNumber,
         nextNumber: episode.nextNumber,
       }
-      if (!canRead(episode)) {
-        // No page data is read at all for a locked episode.
-        return { ...meta, locked: true, lockReason: lockReason(auth) }
+      if (!canRead(episode, auth)) {
+        // No page keys are read and no page links are made for a locked episode; only their number is shown.
+        return {
+          ...meta,
+          locked: true,
+          lockReason: lockReason(auth),
+          pageCount: episode.pageCount,
+          previewUrl: await storage.resolveMediaUrl(episode.previewKey),
+        }
       }
       const pages = await comics.listEpisodePages(episode.episodeId)
       const urls = await storage.pageUrls(pages.map((page) => page.storageKey))
@@ -65,7 +72,7 @@ export function createReaderService({ comics, storage }: ReaderServiceDependenci
     /** Moderators are not readers, and a locked episode was not read, so neither counts. */
     async recordView(comicId: number, number: number, auth: AuthContext | undefined): Promise<ViewResponse> {
       const episode = await requireEpisode(comicId, number, auth)
-      if (!canRead(episode) || auth?.role === 'moderator') {
+      if (!canRead(episode, auth) || auth?.role === 'moderator') {
         return { counted: false }
       }
       if (!auth) {

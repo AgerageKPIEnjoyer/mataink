@@ -33,7 +33,7 @@ export function createErrorHandler(logger: Logger): ErrorRequestHandler {
       appError = new AppError(500, 'INTERNAL_ERROR', 'Щось пішло не так. Спробуйте пізніше')
     }
     const body: ApiErrorBody = {
-      error: { code: appError.code, message: appError.message, fields: appError.fields },
+      error: { code: appError.code, message: appError.message, fields: appError.fields, details: appError.details },
     }
     res.status(appError.status).json(body)
   }

@@ -10,6 +10,10 @@ const logger = createLogger(config.logDir)
 const pool = createPool(config.databaseUrl, logger, config.dbPoolMax)
 const storage = createStorageClient(loadStorageConfig())
 
+if (config.payment.sandbox) {
+  logger.warn('payment_sandbox_enabled')
+}
+
 createApp({ config, pool, logger, storage }).listen(config.port, (error) => {
   if (error) {
     throw error

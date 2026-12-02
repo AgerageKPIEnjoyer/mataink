@@ -110,6 +110,14 @@ export const API_ERROR_CODES = [
   'NOT_FOUND',
   'PAYLOAD_TOO_LARGE',
   'INTERNAL_ERROR',
+  'PACKAGE_NOT_FOUND',
+  'EPISODE_FREE',
+  'OWN_EPISODE',
+  'PURCHASES_BLOCKED',
+  'PRICE_CHANGED',
+  'INSUFFICIENT_FUNDS',
+  'INVALID_SIGNATURE',
+  'PAYMENT_GATEWAY_ERROR',
 ] as const
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
 
@@ -119,5 +127,7 @@ export interface ApiErrorBody {
     message: string
     /** Messages for single input fields, keyed by field name. */
     fields?: Record<string, string>
+    /** Numbers the client needs to react: PRICE_CHANGED {price}, INSUFFICIENT_FUNDS {required, balance, missing}. */
+    details?: Record<string, number>
   }
 }

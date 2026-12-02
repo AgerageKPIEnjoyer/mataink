@@ -20,7 +20,8 @@ export const CATALOG_MESSAGES = {
   pageInvalid: 'Номер сторінки має бути додатним цілим числом',
 } as const
 
-const pageSchema = z.coerce
+/** The "page" query parameter of every paged list. */
+export const pageSchema = z.coerce
   .number({ error: CATALOG_MESSAGES.pageInvalid })
   .int({ error: CATALOG_MESSAGES.pageInvalid })
   .min(1, { error: CATALOG_MESSAGES.pageInvalid })
@@ -154,9 +155,17 @@ export interface EpisodeMeta {
   nextNumber: number | null
 }
 
+/** What the lock panel and the purchase window show instead of the pages. No page links are ever included. */
+export interface LockedEpisodeDetails {
+  locked: true
+  lockReason: LockReason
+  pageCount: number
+  /** The preview shown in the episode list. */
+  previewUrl: string | null
+}
+
 /** A locked episode answers 200 as well: the client needs the title, the price and the neighbours to draw the panel. */
-export type EpisodeReadResponse = EpisodeMeta &
-  ({ locked: false; pages: EpisodePageDto[] } | { locked: true; lockReason: LockReason })
+export type EpisodeReadResponse = EpisodeMeta & ({ locked: false; pages: EpisodePageDto[] } | LockedEpisodeDetails)
 
 export interface ViewResponse {
   /** False when the view was not counted (seen in the last 24 hours, moderator, locked episode). */

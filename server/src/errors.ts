@@ -5,13 +5,21 @@ export class AppError extends Error {
   readonly status: number
   readonly code: ApiErrorCode
   readonly fields: Record<string, string> | undefined
+  readonly details: Record<string, number> | undefined
 
-  constructor(status: number, code: ApiErrorCode, message: string, fields?: Record<string, string>) {
+  constructor(
+    status: number,
+    code: ApiErrorCode,
+    message: string,
+    fields?: Record<string, string>,
+    details?: Record<string, number>,
+  ) {
     super(message)
     this.name = 'AppError'
     this.status = status
     this.code = code
     this.fields = fields
+    this.details = details
   }
 }
 
@@ -39,3 +47,30 @@ export const forbiddenError = () => new AppError(403, 'FORBIDDEN', 'Недост
 export const notFoundError = () => new AppError(404, 'NOT_FOUND', 'Ресурс не знайдено')
 
 export const rateLimitedError = () => new AppError(429, 'RATE_LIMITED', 'Забагато запитів. Спробуйте пізніше')
+
+export const packageNotFoundError = () => new AppError(404, 'PACKAGE_NOT_FOUND', 'Цей пакет монет недоступний')
+
+export const episodeFreeError = () =>
+  new AppError(409, 'EPISODE_FREE', 'Цей епізод безкоштовний, купувати його не потрібно')
+
+export const ownEpisodeError = () => new AppError(409, 'OWN_EPISODE', 'Власні епізоди доступні вам без купівлі')
+
+export const purchasesBlockedError = () =>
+  new AppError(409, 'PURCHASES_BLOCKED', 'Нові купівлі епізодів цього твору заблоковано модератором')
+
+export const priceChangedError = (price: number) =>
+  new AppError(409, 'PRICE_CHANGED', `Ціна епізоду змінилася: тепер ${price} C. Підтвердьте купівлю ще раз`, undefined, {
+    price,
+  })
+
+export const insufficientFundsError = (required: number, balance: number) =>
+  new AppError(402, 'INSUFFICIENT_FUNDS', 'Недостатньо монет на балансі', undefined, {
+    required,
+    balance,
+    missing: required - balance,
+  })
+
+export const invalidSignatureError = () => new AppError(401, 'INVALID_SIGNATURE', 'Недійсний підпис повідомлення')
+
+export const paymentGatewayError = () =>
+  new AppError(502, 'PAYMENT_GATEWAY_ERROR', 'Платіжний шлюз не підтвердив оплату. Створіть новий платіж')

@@ -91,7 +91,12 @@ describe('paid episodes', () => {
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({ number: 2, title: 'Paid one', access: 'paid', price: 10, locked: true, lockReason: reason })
     expect(res.body).not.toHaveProperty('pages')
-    expect(JSON.stringify(res.body)).not.toMatch(/X-Amz|pages\/|storage/i)
+    // The preview (public in the episode list too) is the only signed link; there is nothing about the pages.
+    const { previewUrl, pageCount, ...rest } = res.body
+    expect(pageCount).toBe(3)
+    expect(previewUrl).toContain(`previews/${comicId}/2`)
+    expect(previewUrl).not.toContain('pages/')
+    expect(JSON.stringify(rest)).not.toMatch(/X-Amz|pages\/|storage/i)
   }
 
   it('are locked for a guest', async () => {
@@ -102,8 +107,29 @@ describe('paid episodes', () => {
     expectLocked(await read(2, fx.bearer(await fx.createUser())), 'purchase_required')
   })
 
-  it('are locked for the author of the comic too', async () => {
-    expectLocked(await read(2, fx.bearer(ownerId)), 'purchase_required')
+  it('are open to the author of the comic without a purchase', async () => {
+    const res = await read(2, fx.bearer(ownerId))
+
+    expect(res.body.locked).toBe(false)
+    expect(res.body.pages).toHaveLength(3)
+  })
+
+  it('are locked for another author', async () => {
+    expectLocked(await read(2, fx.bearer(await fx.createAuthor())), 'purchase_required')
+  })
+
+  it('do not open an unreleased or hidden episode to the author', async () => {
+    await fx.createEpisode({ comicId, number: 3, price: 10, status: 'draft' })
+    await fx.createEpisode({ comicId, number: 4, price: 10, isHidden: true })
+
+    expect((await read(3, fx.bearer(ownerId))).status).toBe(404)
+    expect((await read(4, fx.bearer(ownerId))).status).toBe(404)
+  })
+
+  it('report no preview when there is none', async () => {
+    await fx.createEpisode({ comicId, number: 5, price: 10, previewKey: null, pages: 7 })
+
+    expect((await read(5)).body).toMatchObject({ locked: true, previewUrl: null, pageCount: 7 })
   })
 
   it('are locked for a moderator, with their own reason', async () => {

@@ -1,4 +1,4 @@
-// All SQL for users, their refresh tokens and the presence of an author profile.
+// All SQL for users, their refresh tokens, notifications and the presence of an author profile.
 import pg from 'pg'
 import type { UserRole } from '@mataink/shared'
 import type { Queryable } from '../db/transaction.js'
@@ -17,6 +17,8 @@ export interface UserRecord {
   balance: number
   isAuthor: boolean
 }
+
+export type NotificationType = 'moderation' | 'new_episode' | 'payment'
 
 export interface UserCredentials {
   id: number
@@ -143,6 +145,10 @@ export function createUserRepository(db: Queryable) {
 
     async revokeAllRefreshTokens(userId: number, tx: Queryable = db): Promise<void> {
       await tx.query('UPDATE refresh_token SET revoked = true WHERE user_id = $1 AND NOT revoked', [userId])
+    },
+
+    async insertNotification(userId: number, type: NotificationType, message: string, tx: Queryable = db): Promise<void> {
+      await tx.query('INSERT INTO notification (user_id, type, message) VALUES ($1, $2, $3)', [userId, type, message])
     },
   }
 }

@@ -1,5 +1,7 @@
 import { loadAuthConfig } from './auth.js'
 import type { AuthConfig } from './auth.js'
+import { loadPaymentConfig } from './payment.js'
+import type { PaymentConfig } from './payment.js'
 
 /** Value of the Express "trust proxy" setting. */
 export type TrustProxySetting = false | number | string
@@ -13,6 +15,7 @@ export interface AppConfig {
   trustProxy: TrustProxySetting
   logDir: string
   auth: AuthConfig
+  payment: PaymentConfig
 }
 
 /**
@@ -52,5 +55,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
     logDir: env.LOG_DIR?.trim() || 'logs',
     auth: loadAuthConfig(env),
+    payment: loadPaymentConfig(env, port),
   }
 }
