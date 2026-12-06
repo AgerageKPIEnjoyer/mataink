@@ -7,6 +7,7 @@ import type { Queryable } from '../db/transaction.js'
 const EMAIL_UNIQUE_INDEX = 'users_email_lower_key'
 const NICKNAME_UNIQUE_INDEX = 'users_nickname_lower_key'
 const UNIQUE_VIOLATION = '23505'
+export const FOREIGN_KEY_VIOLATION = '23503'
 
 export interface UserRecord {
   id: number
@@ -145,6 +146,26 @@ export function createUserRepository(db: Queryable) {
 
     async revokeAllRefreshTokens(userId: number, tx: Queryable = db): Promise<void> {
       await tx.query('UPDATE refresh_token SET revoked = true WHERE user_id = $1 AND NOT revoked', [userId])
+    },
+
+    /**
+     * Creates the author profile. False when it already existed (nothing changes then). Throws a foreign-key error
+     * for a moderator or a missing user: the composite key (user_id, role) allows readers only.
+     */
+    async insertAuthorProfile(userId: number): Promise<boolean> {
+      const result = await db.query(
+        'INSERT INTO author_profile (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING',
+        [userId],
+      )
+      return result.rowCount === 1
+    },
+
+    async isAuthor(userId: number): Promise<boolean> {
+      const result = await db.query<{ found: boolean }>(
+        'SELECT EXISTS (SELECT 1 FROM author_profile WHERE user_id = $1) AS found',
+        [userId],
+      )
+      return result.rows[0]!.found
     },
 
     async insertNotification(userId: number, type: NotificationType, message: string, tx: Queryable = db): Promise<void> {

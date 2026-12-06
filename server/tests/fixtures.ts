@@ -56,6 +56,18 @@ export function createFixtures(pool: pg.Pool) {
       await pool.query('DELETE FROM notification')
       // The three packages of 02_reference_data.sql stay.
       await pool.query('DELETE FROM coin_package WHERE id > 3')
+      // The audit trail is append-only by trigger; the test database is the one place where it may be emptied.
+      const client = await pool.connect()
+      try {
+        await client.query('ALTER TABLE moderation_audit DISABLE TRIGGER moderation_audit_no_update_delete')
+        try {
+          await client.query('DELETE FROM moderation_audit')
+        } finally {
+          await client.query('ALTER TABLE moderation_audit ENABLE TRIGGER moderation_audit_no_update_delete')
+        }
+      } finally {
+        client.release()
+      }
       await pool.query('DELETE FROM comic')
       await pool.query("DELETE FROM users WHERE role = 'reader'")
       await pool.query('UPDATE users SET failed_login_count = 0, locked_until = NULL')

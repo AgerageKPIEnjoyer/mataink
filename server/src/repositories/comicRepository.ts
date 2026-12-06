@@ -4,6 +4,7 @@
 // user input: every value (ids, text, page numbers) is passed as a query parameter.
 import type { ComicCreditDto, EpisodeAccess, GenreDto } from '@mataink/shared'
 import type { Queryable } from '../db/transaction.js'
+import { createAuthoringQueries } from './comicAuthoring.js'
 
 // --- Visibility rules ------------------------------------------------------------------------------------------
 
@@ -114,6 +115,9 @@ const CATALOG_FILTER = `
 
 export function createComicRepository(db: Queryable) {
   return {
+    // Projects and episodes of the author cabinet: see comicAuthoring.ts.
+    ...createAuthoringQueries(db),
+
     async listGenres(): Promise<GenreDto[]> {
       const result = await db.query<GenreDto>('SELECT id, name FROM genre ORDER BY id')
       return result.rows

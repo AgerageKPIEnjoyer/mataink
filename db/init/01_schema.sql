@@ -161,7 +161,8 @@ CREATE TABLE episode (
     CONSTRAINT episode_access_chk       CHECK (access_type IN ('free', 'paid')),
     CONSTRAINT episode_price_chk        CHECK (
         (access_type = 'free' AND price IS NULL)
-        OR (access_type = 'paid' AND price BETWEEN 1 AND 100)
+        -- "price IS NOT NULL" is explicit: a NULL price would make BETWEEN unknown, and a CHECK accepts unknown.
+        OR (access_type = 'paid' AND price IS NOT NULL AND price BETWEEN 1 AND 100)
     ),
     CONSTRAINT episode_status_chk       CHECK (
         status IN ('draft', 'on_moderation', 'approved', 'published', 'returned', 'rejected')

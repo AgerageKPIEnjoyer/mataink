@@ -1,11 +1,20 @@
 // Registration, login and sessions (ТЗ 4.1.2, 4.2.2).
 import { randomUUID } from 'node:crypto'
 import bcrypt from 'bcrypt'
+import pg from 'pg'
 import { isPasswordWithinMaxLength } from '@mataink/shared'
-import type { AuthResponse, UserDto } from '@mataink/shared'
+import type { ActivateAuthorResponse, AuthResponse, UserDto, UserRole } from '@mataink/shared'
 import type { TransactionRunner } from '../db/transaction.js'
-import { emailTakenError, invalidCredentialsError, loginLockedError, nicknameUnavailableError, unauthorizedError } from '../errors.js'
+import {
+  emailTakenError,
+  forbiddenError,
+  invalidCredentialsError,
+  loginLockedError,
+  nicknameUnavailableError,
+  unauthorizedError,
+} from '../errors.js'
 import type { Logger } from '../logger.js'
+import { FOREIGN_KEY_VIOLATION } from '../repositories/userRepository.js'
 import type { UserRecord, UserRepository } from '../repositories/userRepository.js'
 import { createLoginAttemptTracker } from './loginAttemptTracker.js'
 import { nicknameCandidates } from './nickname.js'
@@ -183,6 +192,33 @@ export function createSecurityService(deps: SecurityServiceDependencies) {
       if (userId !== null) {
         logger.info('logout', { userId, ip: context.ip })
       }
+    },
+
+    /**
+     * «Стати автором» (ТЗ 4.1.2-11): instant, without approval, and not reversible. A repeated call changes nothing.
+     * The role is read from the token only to answer a moderator quickly; the database refuses an author profile for
+     * a moderator on its own (composite key).
+     */
+    async activateAuthor(userId: number, role: UserRole): Promise<ActivateAuthorResponse> {
+      if (role !== 'reader') {
+        throw forbiddenError()
+      }
+      try {
+        const created = await users.insertAuthorProfile(userId)
+        if (created) {
+          logger.info('author_activated', { userId })
+        }
+        return { isAuthor: true, created }
+      } catch (error) {
+        if (error instanceof pg.DatabaseError && error.code === FOREIGN_KEY_VIOLATION) {
+          throw forbiddenError()
+        }
+        throw error
+      }
+    },
+
+    isAuthor(userId: number): Promise<boolean> {
+      return users.isAuthor(userId)
     },
 
     async getCurrentUser(userId: number): Promise<UserDto> {

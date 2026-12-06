@@ -21,6 +21,10 @@ export interface RateLimitSettings {
   purchase: RateLimitRule
   sandbox: RateLimitRule
   webhook: RateLimitRule
+  /** Author uploads. A 200-page episode of loose images is 200 requests, so this is generous. */
+  upload: RateLimitRule
+  /** Other writes of authors and moderators. */
+  write: RateLimitRule
 }
 
 const MINUTE = 60_000
@@ -36,6 +40,8 @@ export const DEFAULT_RATE_LIMITS: RateLimitSettings = {
   purchase: { windowMs: MINUTE, limit: 30 },
   sandbox: { windowMs: MINUTE, limit: 30 },
   webhook: { windowMs: MINUTE, limit: 600 },
+  upload: { windowMs: 10 * MINUTE, limit: 600 },
+  write: { windowMs: MINUTE, limit: 60 },
 }
 
 export function createRateLimiters(
@@ -66,5 +72,7 @@ export function createRateLimiters(
     purchase: create('purchase'),
     sandbox: create('sandbox'),
     webhook: create('webhook'),
+    upload: create('upload'),
+    write: create('write'),
   }
 }

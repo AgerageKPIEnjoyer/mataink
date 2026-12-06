@@ -14,10 +14,13 @@ if (config.payment.sandbox) {
   logger.warn('payment_sandbox_enabled')
 }
 
-createApp({ config, pool, logger, storage }).listen(config.port, (error) => {
+const server = createApp({ config, pool, logger, storage }).listen(config.port, (error) => {
   if (error) {
     throw error
   }
   logger.info('server_started', { port: config.port })
 })
+// Node gives a whole request 5 minutes by default. A 200 MB archive over a slow uplink needs longer; the size limits
+// and the rate limits are what bound an upload, not this timer.
+server.requestTimeout = 30 * 60_000
 void startPool(pool, config.dbPoolMax, logger)

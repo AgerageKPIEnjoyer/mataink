@@ -5,6 +5,7 @@ import type pg from 'pg'
 import type { HealthResponse } from '@mataink/shared'
 import type { AppConfig } from './config/env.js'
 import { createAuthController } from './controllers/authController.js'
+import { createAuthorController } from './controllers/authorController.js'
 import { createCatalogController } from './controllers/catalogController.js'
 import {
   createFinanceController,
@@ -16,7 +17,7 @@ import { createTransactionRunner } from './db/transaction.js'
 import { createSandboxGateway, WEBHOOK_PATH } from './integrations/payment/sandboxGateway.js'
 import type { StorageClient } from './integrations/storage/storageClient.js'
 import type { Logger } from './logger.js'
-import { createOptionalAuth, createRequireAuth } from './middleware/auth.js'
+import { createOptionalAuth, createRequireAuth, requireAuthor } from './middleware/auth.js'
 import { createErrorHandler, notFoundHandler } from './middleware/errorHandler.js'
 import { createRateLimiters, DEFAULT_RATE_LIMITS } from './middleware/rateLimit.js'
 import type { RateLimitSettings } from './middleware/rateLimit.js'
@@ -24,6 +25,7 @@ import { createComicRepository } from './repositories/comicRepository.js'
 import { createFinanceRepository } from './repositories/financeRepository.js'
 import { createUserRepository } from './repositories/userRepository.js'
 import { createCatalogService } from './services/catalogService.js'
+import { createModerationService } from './services/moderationService.js'
 import { createNotificationService } from './services/notificationService.js'
 import { createReaderService } from './services/readerService.js'
 import { createSecurityService } from './services/securityService.js'
@@ -37,6 +39,8 @@ export interface AppDependencies {
   logger: Logger
   storage: StorageClient
   rateLimits?: RateLimitSettings
+  /** Where uploaded archives wait while they are checked; the system's temporary directory when omitted. */
+  uploadTmpDir?: string
 }
 
 export function createApp({
@@ -45,12 +49,13 @@ export function createApp({
   logger,
   storage,
   rateLimits = DEFAULT_RATE_LIMITS,
+  uploadTmpDir,
 }: AppDependencies): Express {
   const accessTokens = createAccessTokenService(config.auth)
   const rateLimiters = createRateLimiters(rateLimits, logger)
   const comics = createComicRepository(pool)
   const users = createUserRepository(pool)
-  const storageService = createStorageService(storage)
+  const storageService = createStorageService(storage, undefined, logger)
   const runInTransaction = createTransactionRunner(pool)
   const security = createSecurityService({
     users,
@@ -101,11 +106,26 @@ export function createApp({
     app.use('/api/sandbox', createSandboxPaymentController(finance))
   }
 
+  const catalog = createCatalogService({ comics, storage: storageService, runInTransaction, logger })
+  const requireAuth = createRequireAuth(accessTokens)
+  app.use(
+    '/api/author',
+    createAuthorController({
+      security,
+      catalog,
+      moderation: createModerationService({ comics, runInTransaction, logger }),
+      requireAuth,
+      requireAuthor: requireAuthor((userId) => security.isAuthor(userId)),
+      rateLimiters,
+      uploadTmpDir,
+    }),
+  )
+
   const optionalAuth = createOptionalAuth(accessTokens)
   app.use(
     '/api',
     createCatalogController({
-      catalog: createCatalogService({ comics, storage: storageService }),
+      catalog,
       optionalAuth,
       rateLimiters,
     }),

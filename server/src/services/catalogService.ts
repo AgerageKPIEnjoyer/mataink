@@ -1,5 +1,5 @@
 // Catalog, search, comic page and episode list for guests and readers (ТЗ 4.1.3-01 .. 4.1.3-03).
-import { COMICS_PAGE_SIZE, EPISODES_PAGE_SIZE } from '@mataink/shared'
+import { COMICS_PAGE_SIZE, EPISODES_PAGE_SIZE, parseSocialLinks } from '@mataink/shared'
 import type {
   ComicDetail,
   ComicListQuery,
@@ -9,39 +9,23 @@ import type {
   GenreDto,
 } from '@mataink/shared'
 import { notFoundError } from '../errors.js'
+import type { TransactionRunner } from '../db/transaction.js'
+import type { Logger } from '../logger.js'
 import type { ComicAccess, ComicRepository } from '../repositories/comicRepository.js'
+import { createCatalogAuthoring } from './catalogAuthoring.js'
 import type { StorageService } from './storageService.js'
 import type { AuthContext } from './tokens.js'
-
-const MAX_SOCIAL_LINKS = 5
-
-/**
- * The profile stores social links as free text. Only valid http(s) addresses are passed on, separated by
- * whitespace, commas or semicolons; anything else (javascript: links, plain words) is dropped.
- */
-export function parseSocialLinks(text: string | null): string[] {
-  const links = new Set<string>()
-  for (const part of text?.split(/[\s,;]+/) ?? []) {
-    try {
-      const url = new URL(part)
-      if (url.protocol === 'http:' || url.protocol === 'https:') {
-        links.add(url.href)
-      }
-    } catch {
-      // Not an address.
-    }
-  }
-  return [...links].slice(0, MAX_SOCIAL_LINKS)
-}
 
 const totalPages = (total: number, pageSize: number): number => Math.ceil(total / pageSize)
 
 export interface CatalogServiceDependencies {
   comics: ComicRepository
   storage: StorageService
+  runInTransaction: TransactionRunner
+  logger: Logger
 }
 
-export function createCatalogService({ comics, storage }: CatalogServiceDependencies) {
+export function createCatalogService({ comics, storage, runInTransaction, logger }: CatalogServiceDependencies) {
   /** How the viewer may see the comic; a missing, draft or hidden comic is the same 404. */
   async function requireComicAccess(comicId: number, auth: AuthContext | undefined): Promise<ComicAccess> {
     const access = await comics.findComicAccess(comicId, auth?.userId ?? null)
@@ -52,6 +36,9 @@ export function createCatalogService({ comics, storage }: CatalogServiceDependen
   }
 
   return {
+    // The author's projects and episodes: see catalogAuthoring.ts.
+    ...createCatalogAuthoring({ comics, storage, runInTransaction, logger }),
+
     listGenres(): Promise<GenreDto[]> {
       return comics.listGenres()
     },
