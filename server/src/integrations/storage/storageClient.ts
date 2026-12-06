@@ -1,14 +1,19 @@
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import { DeleteObjectCommand, DeleteObjectsCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import type { StorageConfig } from '../../config/storage.js'
 
 // ТЗ 4.2.2-03: signed links are valid for at most 15 minutes.
 export const MAX_PRESIGN_TTL_SECONDS = 15 * 60
 
+// The S3 limit of one DeleteObjects request.
+const DELETE_BATCH_SIZE = 1000
+
 export interface StorageClient {
   putObject(key: string, body: Uint8Array, contentType: string): Promise<void>
   getObject(key: string): Promise<Uint8Array>
   deleteObject(key: string): Promise<void>
+  /** Removes many objects (in batches). Missing keys are not an error; a key the service refused to delete is. */
+  deleteObjects(keys: string[]): Promise<void>
   /**
    * With a fixed signingDate the link is the same on every call, which lets browsers cache the object;
    * the link then expires expiresInSeconds after that date, not after the call.
@@ -57,6 +62,19 @@ export function createStorageClient(config: StorageConfig): StorageClient {
 
     async deleteObject(key) {
       await s3.send(new DeleteObjectCommand({ Bucket, Key: key }))
+    },
+
+    async deleteObjects(keys) {
+      for (let start = 0; start < keys.length; start += DELETE_BATCH_SIZE) {
+        const batch = keys.slice(start, start + DELETE_BATCH_SIZE)
+        const result = await s3.send(
+          new DeleteObjectsCommand({ Bucket, Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true } }),
+        )
+        // Quiet mode lists only the failures.
+        if (result.Errors && result.Errors.length > 0) {
+          throw new Error(`Storage refused to delete ${result.Errors.length} of ${batch.length} objects`)
+        }
+      }
     },
 
     async presignGetUrl(key, expiresInSeconds = MAX_PRESIGN_TTL_SECONDS, signingDate) {

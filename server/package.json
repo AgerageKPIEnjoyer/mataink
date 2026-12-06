@@ -18,11 +18,13 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/bcrypt": "^6.0.0",
+    "@types/busboy": "^1.5.5",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^24.19.2",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
+    "@types/yauzl": "^3.4.0",
     "eslint": "^10.15.0",
     "globals": "^17.14.0",
     "supertest": "^7.3.2",
@@ -36,11 +38,14 @@
     "@aws-sdk/s3-request-presigner": "^3.1179.0",
     "@mataink/shared": "*",
     "bcrypt": "^6.0.0",
+    "busboy": "^1.6.0",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0",
+    "image-size": "2.0.4",
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.1",
+    "yauzl": "^3.4.0",
     "zod": "^4.6.7"
   }
 }

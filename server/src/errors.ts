@@ -74,3 +74,37 @@ export const invalidSignatureError = () => new AppError(401, 'INVALID_SIGNATURE'
 
 export const paymentGatewayError = () =>
   new AppError(502, 'PAYMENT_GATEWAY_ERROR', 'Платіжний шлюз не підтвердив оплату. Створіть новий платіж')
+
+// --- Author cabinet ----------------------------------------------------------------------------------------------
+
+export const authorRequiredError = () => new AppError(403, 'AUTHOR_REQUIRED', 'Спершу активуйте авторський профіль')
+
+export const comicLockedError = () =>
+  new AppError(
+    409,
+    'COMIC_LOCKED',
+    'Проєкт можна редагувати лише доти, доки він є чернеткою й жоден його епізод не на модерації',
+  )
+
+export const episodeLockedError = (message: string) => new AppError(409, 'EPISODE_LOCKED', message)
+
+export const episodeRejectedError = () =>
+  new AppError(
+    409,
+    'EPISODE_REJECTED',
+    'Відхилений епізод не можна подати повторно. Створіть новий епізод або видаліть цей',
+  )
+
+export const episodeIncompleteError = (issues: string[]) =>
+  new AppError(409, 'EPISODE_INCOMPLETE', `Епізод ще не готовий до модерації: ${issues.map((issue) => issue.charAt(0).toLowerCase() + issue.slice(1)).join('; ')}`)
+
+export const pageLimitError = () =>
+  new AppError(409, 'PAGE_LIMIT', 'В епізоді може бути не більше 200 сторінок')
+
+/** A file of a type that is not accepted (decided by its content, never by its name). */
+export const unsupportedFileError = (message: string) => new AppError(415, 'UNSUPPORTED_FILE', message)
+
+/** A file of an accepted type that breaks a rule: too wide, damaged, an archive with a forbidden entry. */
+export const invalidFileError = (message: string) => new AppError(400, 'INVALID_FILE', message)
+
+export const payloadTooLargeError = (message: string) => new AppError(413, 'PAYLOAD_TOO_LARGE', message)

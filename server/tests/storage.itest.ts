@@ -2,7 +2,7 @@
 //   docker compose up -d --wait storage
 //   npm run test:storage
 import { randomBytes, randomUUID } from 'node:crypto'
-import { GetObjectCommand } from '@aws-sdk/client-s3'
+import { GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { afterAll, describe, expect, it } from 'vitest'
 import { loadStorageConfig } from '../src/config/storage.js'
@@ -55,6 +55,38 @@ describe('SDK requests', () => {
     await storage.putObject(key, randomBytes(16), 'application/octet-stream')
     await storage.deleteObject(key)
     await expect(storage.getObject(key)).rejects.toMatchObject({ name: 'NoSuchKey' })
+  })
+
+  it('stores the content type that was given', async () => {
+    const key = newKey('typed.png')
+    await storage.putObject(key, randomBytes(64), 'image/png')
+    const head = await s3.send(new HeadObjectCommand({ Bucket: config.bucket, Key: key }))
+    expect(head.ContentType).toBe('image/png')
+  })
+
+  it('deletes many objects at once, ignores missing ones, and works for an empty list', async () => {
+    const keys = [newKey('many/a.bin'), newKey('many/b.bin'), newKey('many/c.bin')]
+    for (const key of keys) {
+      await storage.putObject(key, randomBytes(16), 'application/octet-stream')
+    }
+    await storage.deleteObjects([...keys, `${prefix}/many/never-existed.bin`])
+    for (const key of keys) {
+      await expect(storage.getObject(key)).rejects.toMatchObject({ name: 'NoSuchKey' })
+    }
+    await expect(storage.deleteObjects([])).resolves.toBeUndefined()
+  })
+
+  it('deletes more than one batch (1000 keys per request)', async () => {
+    const keys = Array.from({ length: 1005 }, (_, i) => `${prefix}/bulk/${i}`)
+    await Promise.all(keys.slice(0, 5).map((key) => storage.putObject(key, randomBytes(8), 'application/octet-stream')))
+    await storage.deleteObjects(keys)
+    await expect(storage.getObject(keys[0]!)).rejects.toMatchObject({ name: 'NoSuchKey' })
+  })
+
+  it('refuses to delete with a wrong secret key', async () => {
+    const intruder = createStorageClient({ ...config, secretKey: `${config.secretKey}-wrong` })
+    await expect(intruder.deleteObjects([newKey('guarded.bin')])).rejects.toBeDefined()
+    intruder.destroy()
   })
 
   it('rejects a wrong secret key', async () => {
