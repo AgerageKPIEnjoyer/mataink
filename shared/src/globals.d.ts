@@ -3,3 +3,10 @@
 declare class TextEncoder {
   encode(input?: string): Uint8Array
 }
+
+// The same for URL, which parseSocialLinks needs.
+declare class URL {
+  constructor(input: string)
+  readonly protocol: string
+  readonly href: string
+}
