@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import { getAuthorComic, getAuthorComics, getAuthorEpisode, uploadArchive, uploadPage } from '../../api/authorApi.ts'
-import { ApiError, GENERIC_ERROR_MESSAGE } from '../../api/http.ts'
-import { UploadCancelled } from '../../api/upload.ts'
+import { getAuthorComic, getAuthorComics, getAuthorEpisode } from '../../api/authorApi.ts'
 import { useSessionKey } from '../auth/useSessionKey.ts'
 import { useResource } from '../useResource.ts'
 import type { Resource } from '../useResource.ts'
+import { runUpload } from './runUpload.ts'
 import { emptyQueue, hasPendingArchive, isBusy, nextToStart, planAdd, queueReducer } from './uploadQueue.ts'
 import type { RejectedFile } from './uploadQueue.ts'
 
@@ -23,9 +22,7 @@ export function useAuthorEpisode(episodeId: number) {
   return useResource(() => getAuthorEpisode(episodeId), `author-episode:${episodeId}:${session.key}`, session.ready)
 }
 
-/** A readable message for anything a request can throw. */
-export const messageOf = (error: unknown): string =>
-  error instanceof ApiError ? error.message : GENERIC_ERROR_MESSAGE
+export { messageOf } from '../messageOf.ts'
 
 /**
  * Sends the files of an episode one by one and tells `onSettled` when the queue has gone quiet after uploading
@@ -66,21 +63,11 @@ export function useUploadQueue(episodeId: number | null, onSettled: () => void) 
     if (!file) return
     const controller = new AbortController()
     controllers.current.set(next.id, controller)
-    dispatch({ type: 'start', id: next.id })
-    const send = next.kind === 'archive' ? uploadArchive : uploadPage
-    send(episodeId, file, {
-      signal: controller.signal,
-      onProgress: (fraction) => dispatch({ type: 'progress', id: next.id, fraction }),
-    })
-      .then(() => {
-        uploadedSomething.current = true
-        dispatch({ type: 'succeeded', id: next.id })
-      })
-      .catch((error: unknown) => {
-        // A file that the author cancelled is already marked as cancelled.
-        if (!(error instanceof UploadCancelled)) dispatch({ type: 'failed', id: next.id, message: messageOf(error) })
-      })
-      .finally(() => controllers.current.delete(next.id))
+    void runUpload({ episodeId, item: next, file, signal: controller.signal }, (action) => {
+      // Noted before the queue changes, so it is already known when the queue turns out to be quiet.
+      if (action.type === 'succeeded') uploadedSomething.current = true
+      dispatch(action)
+    }).finally(() => controllers.current.delete(next.id))
   }, [next, episodeId])
 
   const busy = isBusy(state)
