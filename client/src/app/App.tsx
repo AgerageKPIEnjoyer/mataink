@@ -1,10 +1,13 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { TopUpProvider } from '../components/finance/TopUpProvider.tsx'
-import { GuestOnly, ReaderOnly, RequireAuth } from '../components/RouteGuards.tsx'
+import { GuestOnly, ReaderOnly, RequireAuth, RequireAuthor } from '../components/RouteGuards.tsx'
 import { AuthProvider } from '../features/auth/AuthProvider.tsx'
+import { AuthorCabinetPage } from '../pages/AuthorCabinetPage.tsx'
 import { CatalogPage } from '../pages/CatalogPage.tsx'
 import { ComicPage } from '../pages/ComicPage.tsx'
+import { EpisodeFormPage } from '../pages/EpisodeFormPage.tsx'
 import { LoginPage } from '../pages/LoginPage.tsx'
+import { ProjectFormPage } from '../pages/ProjectFormPage.tsx'
 import { ProtectedPlaceholderPage } from '../pages/ProtectedPlaceholderPage.tsx'
 import { ReaderPage } from '../pages/ReaderPage.tsx'
 import { RegisterPage } from '../pages/RegisterPage.tsx'
@@ -32,6 +35,13 @@ export default function App() {
                 <Route path="protected" element={<ProtectedPlaceholderPage />} />
                 <Route element={<ReaderOnly />}>
                   <Route path="transactions" element={<TransactionsPage />} />
+                </Route>
+                <Route element={<RequireAuthor />}>
+                  <Route path="author" element={<AuthorCabinetPage />} />
+                  <Route path="author/comics/new" element={<ProjectFormPage />} />
+                  <Route path="author/comics/:comicId/edit" element={<ProjectFormPage />} />
+                  <Route path="author/comics/:comicId/episodes/new" element={<EpisodeFormPage />} />
+                  <Route path="author/episodes/:episodeId/edit" element={<EpisodeFormPage />} />
                 </Route>
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />

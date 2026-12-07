@@ -1,0 +1,28 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 440px) 1fr;
+  gap: clamp(20px, 4vw, 48px);
+  align-items: start;
+}
+
+.note {
+  display: flex;
+  gap: 10px;
+  margin: 8px 0 0;
+  font-size: 15px;
+  color: var(--color-muted);
+}
+
+.saved {
+  margin: 0;
+  align-self: center;
+  margin-right: auto;
+  font-size: 14px;
+  color: var(--color-success);
+}
+
+@media (width <= 820px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}

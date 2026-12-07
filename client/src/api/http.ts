@@ -28,7 +28,8 @@ export const NETWORK_ERROR_MESSAGE = 'Немає зв’язку з сервер
 export const GENERIC_ERROR_MESSAGE = 'Щось пішло не так. Спробуйте пізніше'
 
 export interface RequestOptions {
-  method?: 'GET' | 'POST'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  /** JSON for objects; a FormData is sent as it is (a file upload). */
   body?: unknown
   /** False for the endpoints where a 401 does not mean an expired access token. */
   refreshOn401?: boolean
@@ -51,9 +52,23 @@ export function subscribeToSession(listener: SessionListener): () => void {
 
 const notifySession = (user: UserDto | null): void => sessionListeners.forEach((listener) => listener(user))
 
+/** The error of an answer that was not a success. The body is not trusted to be what the API promises. */
+export function toApiError(status: number, payload: unknown): ApiError {
+  const error = (payload as Partial<ApiErrorBody> | null)?.error
+  return new ApiError(
+    status,
+    error?.code ?? 'INTERNAL_ERROR',
+    error?.message ?? GENERIC_ERROR_MESSAGE,
+    error?.fields,
+    error?.details,
+  )
+}
+
 async function send<T>(path: string, { method = 'GET', body }: RequestOptions, token: string | null): Promise<T> {
   const headers: Record<string, string> = {}
-  if (body !== undefined) {
+  const isForm = body instanceof FormData
+  // For a form the browser adds the Content-Type itself, with the boundary.
+  if (body !== undefined && !isForm) {
     headers['Content-Type'] = 'application/json'
   }
   if (token) {
@@ -65,7 +80,7 @@ async function send<T>(path: string, { method = 'GET', body }: RequestOptions, t
     response = await fetch(path, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
       credentials: 'include',
     })
   } catch {
@@ -78,14 +93,7 @@ async function send<T>(path: string, { method = 'GET', body }: RequestOptions, t
   // A proxy can answer with HTML or nothing, so the body is not trusted to be JSON.
   const payload: unknown = await response.json().catch(() => null)
   if (!response.ok) {
-    const error = (payload as Partial<ApiErrorBody> | null)?.error
-    throw new ApiError(
-      response.status,
-      error?.code ?? 'INTERNAL_ERROR',
-      error?.message ?? GENERIC_ERROR_MESSAGE,
-      error?.fields,
-      error?.details,
-    )
+    throw toApiError(response.status, payload)
   }
   if (payload === null) {
     throw new ApiError(response.status, 'INTERNAL_ERROR', GENERIC_ERROR_MESSAGE)
@@ -128,10 +136,17 @@ export function refreshSession(): Promise<AuthResponse> {
   return pendingRefresh
 }
 
-export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+/**
+ * Runs `call` with the access token; when the API answers 401 the token is refreshed (once, shared with the other
+ * requests) and the call is repeated. See RequestOptions for refreshOn401 and publicPage.
+ */
+export async function withTokenRefresh<T>(
+  call: (token: string | null) => Promise<T>,
+  options: Pick<RequestOptions, 'refreshOn401' | 'publicPage'> = {},
+): Promise<T> {
   const token = getAccessToken()
   try {
-    return await send<T>(path, options, token)
+    return await call(token)
   } catch (error) {
     const expired = error instanceof ApiError && error.status === 401 && (options.refreshOn401 ?? true)
     if (!expired) {
@@ -147,12 +162,16 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
           throw refreshError
         }
         if (options.publicPage) {
-          return send<T>(path, options, null)
+          return call(null)
         }
         // An ended session surfaces as the original 401.
         throw error
       }
     }
-    return send<T>(path, options, getAccessToken())
+    return call(getAccessToken())
   }
+}
+
+export function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  return withTokenRefresh((token) => send<T>(path, options, token), options)
 }

@@ -1,0 +1,237 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-bottom: 20px;
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(26px, 4vw, 34px);
+  color: var(--color-ink);
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.section {
+  padding: clamp(16px, 3vw, 24px);
+  margin-bottom: 24px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.sectionTitle {
+  margin: 0 0 16px;
+  font-size: 20px;
+  color: var(--color-ink);
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+}
+
+.table th {
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.table th:last-child,
+.table td:last-child {
+  text-align: right;
+}
+
+.table td {
+  padding: 12px;
+  font-size: 14px;
+  vertical-align: middle;
+  border-top: 1px solid var(--color-border);
+}
+
+.comicRow td {
+  font-weight: 600;
+  color: var(--color-ink);
+  background: var(--color-page);
+}
+
+.episodeRow td:first-child {
+  padding-left: 40px;
+  color: var(--color-text);
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.chevron {
+  display: inline-block;
+  transition: transform 0.15s;
+}
+
+.chevronClosed {
+  transform: rotate(-90deg);
+}
+
+.statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 16px;
+}
+
+.action {
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  color: var(--color-link);
+  text-decoration: none;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.action:hover {
+  text-decoration: underline;
+}
+
+.actionOff {
+  color: var(--color-placeholder);
+  cursor: not-allowed;
+}
+
+.actionOff:hover {
+  text-decoration: none;
+}
+
+.danger {
+  color: var(--color-danger);
+}
+
+.empty {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.verdictNote {
+  display: block;
+  max-width: 420px;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+.chooserList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  margin: 16px 0 0;
+  list-style: none;
+}
+
+.chooserLink {
+  display: block;
+  padding: 12px 14px;
+  color: var(--color-ink);
+  text-decoration: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.chooserLink:hover {
+  background: var(--color-page);
+}
+
+.flash {
+  margin-bottom: 20px;
+}
+
+/* On a phone every row becomes a small card: the name, the status and the actions one under another. */
+@media (width <= 640px) {
+  .table,
+  .table tbody,
+  .table tr,
+  .table td {
+    display: block;
+    min-width: 0;
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table tr {
+    padding: 8px 0;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .table td,
+  .comicRow td {
+    padding: 4px 12px;
+    text-align: left;
+    border: 0;
+    background: none;
+  }
+
+  .comicRow {
+    background: var(--color-page);
+  }
+
+  .table th:last-child,
+  .table td:last-child {
+    text-align: left;
+  }
+
+  .actions {
+    justify-content: flex-start;
+  }
+
+  .episodeRow td:first-child {
+    padding-left: 28px;
+  }
+
+  .headerActions {
+    width: 100%;
+  }
+
+  .headerActions > * {
+    flex: 1 1 140px;
+  }
+}

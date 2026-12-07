@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import type { UserDto } from '@mataink/shared'
+import { activateAuthor } from '../api/authorApi.ts'
+import { useAuth } from '../features/auth/useAuth.ts'
+import { AUTHOR_HOME } from '../features/author/paths.ts'
+import { ConfirmModal } from './author/ConfirmModal.tsx'
 import { ChevronDownIcon } from './icons.tsx'
 import styles from './UserMenu.module.css'
 
@@ -14,6 +18,9 @@ export function UserMenu({ user, onLogout }: UserMenuProps) {
   const [open, setOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [becoming, setBecoming] = useState(false)
+  const { refreshUser } = useAuth()
+  const navigate = useNavigate()
   const container = useRef<HTMLDivElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
 
@@ -35,6 +42,14 @@ export function UserMenu({ user, onLogout }: UserMenuProps) {
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [open])
+
+  /** «Стати автором»: instant and final (ТЗ 4.1.2-10). The profile exists once the answer arrives. */
+  async function becomeAuthor() {
+    await activateAuthor()
+    await refreshUser()
+    setBecoming(false)
+    navigate(AUTHOR_HOME)
+  }
 
   async function handleLogout() {
     setLoggingOut(true)
@@ -81,6 +96,23 @@ export function UserMenu({ user, onLogout }: UserMenuProps) {
               Історія операцій
             </Link>
           )}
+          {user.role === 'reader' &&
+            (user.isAuthor ? (
+              <Link to={AUTHOR_HOME} className={styles.item} onClick={() => setOpen(false)}>
+                Кабінет автора
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className={styles.item}
+                onClick={() => {
+                  setOpen(false)
+                  setBecoming(true)
+                }}
+              >
+                Стати автором
+              </button>
+            ))}
           <button type="button" className={styles.item} onClick={handleLogout} disabled={loggingOut}>
             {loggingOut ? 'Вихід…' : 'Вийти'}
           </button>
@@ -90,6 +122,17 @@ export function UserMenu({ user, onLogout }: UserMenuProps) {
             </p>
           )}
         </div>
+      )}
+      {becoming && (
+        <ConfirmModal
+          title="Стати автором?"
+          confirmLabel="Стати автором"
+          onConfirm={becomeAuthor}
+          onClose={() => setBecoming(false)}
+        >
+          Ви зможете створювати проєкти та публікувати епізоди після перевірки модератором. Автором стають одразу й
+          назавжди: цю дію не можна скасувати. Усі можливості читача залишаться.
+        </ConfirmModal>
       )}
     </div>
   )
