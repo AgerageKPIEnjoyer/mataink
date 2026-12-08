@@ -2,8 +2,16 @@ import { createApp } from './app.js'
 import { loadConfig } from './config/env.js'
 import { loadStorageConfig } from './config/storage.js'
 import { createPool, startPool } from './db/pool.js'
+import { createTransactionRunner } from './db/transaction.js'
 import { createStorageClient } from './integrations/storage/storageClient.js'
+import { createPublicationJob } from './jobs/publicationJob.js'
+import { startJob } from './jobs/scheduler.js'
 import { createLogger } from './logger.js'
+import { createComicRepository } from './repositories/comicRepository.js'
+import { createUserRepository } from './repositories/userRepository.js'
+import { createModerationService } from './services/moderationService.js'
+import { createNotificationService } from './services/notificationService.js'
+import { createStorageService } from './services/storageService.js'
 
 const config = loadConfig()
 const logger = createLogger(config.logDir)
@@ -24,3 +32,17 @@ const server = createApp({ config, pool, logger, storage }).listen(config.port, 
 // and the rate limits are what bound an upload, not this timer.
 server.requestTimeout = 30 * 60_000
 void startPool(pool, config.dbPoolMax, logger)
+
+// Background jobs run in this process. They are started here and not in createApp, so tests have no timers.
+const moderation = createModerationService({
+  comics: createComicRepository(pool),
+  storage: createStorageService(storage, undefined, logger),
+  notifications: createNotificationService({ users: createUserRepository(pool) }),
+  runInTransaction: createTransactionRunner(pool),
+  logger,
+})
+startJob(
+  createPublicationJob(() => moderation.publishDueEpisodes(), logger),
+  config.publishJobIntervalSeconds * 1000,
+  logger,
+)

@@ -47,6 +47,16 @@ describe('payment settings', () => {
   })
 })
 
+describe('PUBLISH_JOB_INTERVAL_SECONDS', () => {
+  it('is a minute unless set, and must be a sensible number of seconds', () => {
+    expect(loadConfig(base).publishJobIntervalSeconds).toBe(60)
+    expect(loadConfig({ ...base, PUBLISH_JOB_INTERVAL_SECONDS: ' 5 ' }).publishJobIntervalSeconds).toBe(5)
+    for (const value of ['0', '-1', '1.5', '3601', 'often']) {
+      expect(() => loadConfig({ ...base, PUBLISH_JOB_INTERVAL_SECONDS: value })).toThrow('PUBLISH_JOB_INTERVAL_SECONDS')
+    }
+  })
+})
+
 describe('PG_POOL_MAX', () => {
   it('defaults to 5 connections', () => {
     expect(loadConfig(base).dbPoolMax).toBe(5)

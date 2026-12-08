@@ -5,6 +5,7 @@
 import type { ComicCreditDto, EpisodeAccess, GenreDto } from '@mataink/shared'
 import type { Queryable } from '../db/transaction.js'
 import { createAuthoringQueries } from './comicAuthoring.js'
+import { createModerationQueries } from './comicModeration.js'
 
 // --- Visibility rules ------------------------------------------------------------------------------------------
 
@@ -117,6 +118,8 @@ export function createComicRepository(db: Queryable) {
   return {
     // Projects and episodes of the author cabinet: see comicAuthoring.ts.
     ...createAuthoringQueries(db),
+    // Queue, verdicts and scheduled publication: see comicModeration.ts.
+    ...createModerationQueries(db),
 
     async listGenres(): Promise<GenreDto[]> {
       const result = await db.query<GenreDto>('SELECT id, name FROM genre ORDER BY id')

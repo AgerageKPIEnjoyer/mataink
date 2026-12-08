@@ -12,6 +12,7 @@ import {
   createPaymentWebhookController,
   createSandboxPaymentController,
 } from './controllers/financeController.js'
+import { createModerationController } from './controllers/moderationController.js'
 import { createReaderController } from './controllers/readerController.js'
 import { createTransactionRunner } from './db/transaction.js'
 import { createSandboxGateway, WEBHOOK_PATH } from './integrations/payment/sandboxGateway.js'
@@ -64,12 +65,20 @@ export function createApp({
     refreshTokenTtlSeconds: config.auth.refreshTokenTtlSeconds,
     logger,
   })
+  const notifications = createNotificationService({ users })
+  const moderation = createModerationService({
+    comics,
+    storage: storageService,
+    notifications,
+    runInTransaction,
+    logger,
+  })
   // The only gateway is the emulated one; a real provider would replace it behind the same PaymentGateway interface.
   const gateway = createSandboxGateway(config.payment)
   const transactions = createTransactionService({
     finance: createFinanceRepository(pool),
     comics,
-    notifications: createNotificationService({ users }),
+    notifications,
     gateway,
     sandbox: config.payment.sandbox ? gateway : null,
     runInTransaction,
@@ -113,13 +122,15 @@ export function createApp({
     createAuthorController({
       security,
       catalog,
-      moderation: createModerationService({ comics, runInTransaction, logger }),
+      moderation,
       requireAuth,
       requireAuthor: requireAuthor((userId) => security.isAuthor(userId)),
       rateLimiters,
       uploadTmpDir,
     }),
   )
+
+  app.use('/api/moderation', createModerationController({ moderation, requireAuth, rateLimiters }))
 
   const optionalAuth = createOptionalAuth(accessTokens)
   app.use(

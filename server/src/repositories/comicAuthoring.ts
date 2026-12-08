@@ -6,6 +6,8 @@
 // FOR UPDATE, it does not block the foreign-key check of a purchase that inserts into reader_episode. Page, preview
 // and price edits lock only the episode row. A purchase locks users first and the author_profile credit last
 // (transactionService.ts); the two paths never wait for each other's locks in the opposite order.
+// A verdict (comicModeration.ts) locks comic then episode and afterwards only inserts the audit and notification
+// rows; their foreign keys can wait for a purchase of the author, which never waits for a comic or episode lock.
 import type { ComicCreditDto, EpisodeAccess, EpisodeStatus, GenreDto } from '@mataink/shared'
 import type { Queryable } from '../db/transaction.js'
 

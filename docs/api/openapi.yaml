@@ -19,6 +19,8 @@ tags:
     description: Coin packages, top-up, episode purchase and the history of operations
   - name: Author
     description: The author cabinet - projects, episodes, uploads and submission for moderation
+  - name: Moderation
+    description: The moderation queue, inspection and verdicts - for the moderator only
   - name: Payment gateway
     description: Calls of the payment provider, and the emulated provider of the training implementation
 
@@ -982,6 +984,91 @@ paths:
         '429': { $ref: '#/components/responses/UserRateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
 
+  /api/moderation/queue:
+    get:
+      tags: [Moderation]
+      summary: Episodes waiting for a verdict
+      description: >
+        Oldest first, 10 per page. The data model stores no submission time, so the order and `submittedAt` use the
+        time the episode was CREATED. Hidden (deleted) episodes and projects are left out. A page past the end is
+        empty and keeps the total.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        '200':
+          description: One page of the queue
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModerationQueue' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ModeratorOnly' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/moderation/episodes/{episodeId}:
+    get:
+      tags: [Moderation]
+      summary: The material of one submission
+      description: >
+        Only an episode that is on moderation can be opened (anything else is a 404). Page links are signed for at
+        most 15 minutes; storage keys are never sent.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: '#/components/parameters/EpisodeId' }
+      responses:
+        '200':
+          description: The submission, with earlier verdicts on this episode
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModerationEpisode' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ModeratorOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/moderation/episodes/{episodeId}/verdict:
+    post:
+      tags: [Moderation]
+      summary: Approve, return or reject a submission
+      description: >
+        One transaction: the status, an append-only audit row and an in-app notification to the author (no e-mail
+        yet). `comment` is required for return and reject. Approve gives `published`, or `approved` when the
+        publication date is still ahead, and publishes the project if it was a draft. The comic row and then the
+        episode row are locked, so of two simultaneous verdicts one gets 409 NOT_ON_MODERATION.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: '#/components/parameters/EpisodeId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerdictRequest' }
+            example: { verdict: return, comment: 'Виправте назву епізоду' }
+      responses:
+        '200':
+          description: The new status of the episode
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VerdictResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ModeratorOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: NOT_ON_MODERATION - the episode is not waiting for a verdict (anymore)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
 components:
   parameters:
     ComicId:
@@ -1097,6 +1184,7 @@ components:
                 - UNSUPPORTED_FILE
                 - INVALID_FILE
                 - PAGE_LIMIT
+                - NOT_ON_MODERATION
                 - INTERNAL_ERROR
             message: { type: string, description: Ukrainian text for the user }
             fields:
@@ -1183,7 +1271,7 @@ components:
         number: { type: integer }
         title: { type: string }
         previewUrl: { type: string, nullable: true }
-        publishedAt: { type: string, format: date-time, description: The planned publication time if set, otherwise the creation time }
+        publishedAt: { type: string, format: date-time, description: 'The planned publication time if set, otherwise the creation time' }
         likesCount: { type: integer }
         access: { type: string, enum: [free, paid] }
         price: { type: integer, nullable: true, description: Coins; null for a free episode }
@@ -1224,7 +1312,7 @@ components:
             required: [pageNumber, url]
             properties:
               pageNumber: { type: integer }
-              url: { type: string, description: Signed link, valid for 900 seconds }
+              url: { type: string, description: 'Signed link, valid for 900 seconds' }
 
     CoinPackages:
       type: object
@@ -1287,7 +1375,7 @@ components:
         type: { type: string, enum: [top_up, purchase] }
         status: { type: string, enum: [pending, completed, failed] }
         createdAt: { type: string, format: date-time }
-        coins: { type: integer, description: Positive for a top-up, negative for a purchase }
+        coins: { type: integer, description: 'Positive for a top-up, negative for a purchase' }
         amountUah: { type: number, nullable: true, description: Null for a purchase }
         episodeId: { type: integer, nullable: true }
         episode:
@@ -1348,7 +1436,7 @@ components:
       properties:
         title: { type: string, minLength: 1, maxLength: 100 }
         accessType: { type: string, enum: [free, paid] }
-        price: { type: integer, minimum: 1, maximum: 100, nullable: true, description: Required for paid, forbidden for free }
+        price: { type: integer, minimum: 1, maximum: 100, nullable: true, description: 'Required for paid, forbidden for free' }
         publishAt: { type: string, format: date-time, nullable: true, description: Not in the past }
     EpisodePatch:
       type: object
@@ -1443,7 +1531,7 @@ components:
       properties:
         id: { type: integer }
         pageNumber: { type: integer }
-        url: { type: string, description: Signed link, valid for at most 15 minutes }
+        url: { type: string, description: 'Signed link, valid for at most 15 minutes' }
     AuthorEpisodeDetail:
       type: object
       required: [id, comicId, comicTitle, number, title, status, access, price, publishAt, previewUrl, pages, editMode, submitIssues, lastVerdict]
@@ -1491,9 +1579,116 @@ components:
       properties:
         status: { type: string, enum: [on_moderation] }
 
+    ModerationQueue:
+      type: object
+      required: [items, page, pageSize, total, totalPages]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ModerationQueueItem' }
+        page: { type: integer }
+        pageSize: { type: integer, enum: [10] }
+        total: { type: integer }
+        totalPages: { type: integer }
+    ModerationQueueItem:
+      type: object
+      required: [episodeId, comicTitle, episodeNumber, episodeTitle, coverUrl, genres, authors, submittedAt]
+      properties:
+        episodeId: { type: integer }
+        comicTitle: { type: string }
+        episodeNumber: { type: integer }
+        episodeTitle: { type: string }
+        coverUrl: { type: string, nullable: true }
+        genres:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+        authors: { type: array, items: { type: string } }
+        submittedAt: { type: string, format: date-time, description: The creation time of the episode }
+    ModerationEpisode:
+      type: object
+      required: [episodeId, number, title, access, price, publishAt, submittedAt, previewUrl, pages, comic, history, queueSize]
+      properties:
+        episodeId: { type: integer }
+        number: { type: integer }
+        title: { type: string }
+        access: { type: string, enum: [free, paid] }
+        price: { type: integer, nullable: true }
+        publishAt: { type: string, format: date-time, nullable: true }
+        submittedAt: { type: string, format: date-time }
+        previewUrl: { type: string, nullable: true }
+        pages:
+          type: array
+          items:
+            type: object
+            required: [pageNumber, url]
+            properties:
+              pageNumber: { type: integer }
+              url: { type: string, description: 'Signed link, at most 15 minutes' }
+        comic:
+          type: object
+          required: [id, title, synopsis, status, coverUrl, genres, credits, authorNickname]
+          properties:
+            id: { type: integer }
+            title: { type: string }
+            synopsis: { type: string }
+            status: { type: string, enum: [draft, published] }
+            coverUrl: { type: string, nullable: true }
+            genres:
+              type: array
+              items:
+                type: object
+                required: [id, name]
+                properties:
+                  id: { type: integer }
+                  name: { type: string }
+            credits:
+              type: array
+              items:
+                type: object
+                required: [name, role]
+                properties:
+                  name: { type: string }
+                  role: { type: string }
+            authorNickname: { type: string }
+        history:
+          type: array
+          items:
+            type: object
+            required: [action, comment, createdAt, moderatorNickname]
+            properties:
+              action: { type: string, enum: [approved, returned, rejected] }
+              comment: { type: string, nullable: true }
+              createdAt: { type: string, format: date-time }
+              moderatorNickname: { type: string }
+        queueSize: { type: integer }
+    VerdictRequest:
+      type: object
+      required: [verdict]
+      properties:
+        verdict: { type: string, enum: [approve, return, reject] }
+        comment:
+          type: string
+          maxLength: 2000
+          description: Required for return and reject; no control characters except line breaks and tabs
+    VerdictResponse:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [published, approved, returned, rejected] }
+
   responses:
     ReaderOnly:
       description: FORBIDDEN - only readers (and authors); a moderator has no balance and no operations
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ModeratorOnly:
+      description: FORBIDDEN - only the moderator
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

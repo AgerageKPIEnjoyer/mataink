@@ -14,6 +14,8 @@ export interface AppConfig {
   dbPoolMax: number
   trustProxy: TrustProxySetting
   logDir: string
+  /** How often approved episodes whose publication date has come are marked as published. */
+  publishJobIntervalSeconds: number
   auth: AuthConfig
   payment: PaymentConfig
 }
@@ -47,8 +49,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (!Number.isInteger(dbPoolMax) || dbPoolMax < 1 || dbPoolMax > 50) {
     throw new Error('PG_POOL_MAX must be an integer between 1 and 50')
   }
+  const publishJobIntervalSeconds = Number(env.PUBLISH_JOB_INTERVAL_SECONDS?.trim() || 60)
+  if (!Number.isInteger(publishJobIntervalSeconds) || publishJobIntervalSeconds < 1 || publishJobIntervalSeconds > 3600) {
+    throw new Error('PUBLISH_JOB_INTERVAL_SECONDS must be an integer between 1 and 3600')
+  }
   return {
     port,
+    publishJobIntervalSeconds,
     isProduction: env.NODE_ENV === 'production',
     databaseUrl,
     dbPoolMax,

@@ -1,4 +1,5 @@
 // Typed application errors. The error middleware turns them into HTTP responses; their messages are shown to users.
+import { MODERATION_MESSAGES } from '@mataink/shared'
 import type { ApiErrorCode } from '@mataink/shared'
 
 export class AppError extends Error {
@@ -100,6 +101,9 @@ export const episodeIncompleteError = (issues: string[]) =>
 
 export const pageLimitError = () =>
   new AppError(409, 'PAGE_LIMIT', 'В епізоді може бути не більше 200 сторінок')
+
+/** A verdict on an episode that is not waiting for one (anymore). */
+export const notOnModerationError = () => new AppError(409, 'NOT_ON_MODERATION', MODERATION_MESSAGES.notOnModeration)
 
 /** A file of a type that is not accepted (decided by its content, never by its name). */
 export const unsupportedFileError = (message: string) => new AppError(415, 'UNSUPPORTED_FILE', message)
