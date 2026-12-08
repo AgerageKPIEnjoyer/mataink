@@ -1,4 +1,5 @@
-// In-app notifications (ТЗ 4.1.4-17, 4.1.5): results of payments and moderation verdicts, and reading them back.
+// In-app notifications (ТЗ 4.1.4-17, 4.1.5): results of payments, moderation verdicts and new episodes of the comics in
+// a reader's library, and reading them back.
 // The e-mail copies are sent apart from these, by emailDelivery.ts.
 import { NOTIFICATIONS_PAGE_SIZE, pluralize } from '@mataink/shared'
 import type { ModerationVerdict, NotificationListResponse, UnreadCountResponse } from '@mataink/shared'
@@ -36,6 +37,17 @@ export function moderationVerdictMessage(notice: VerdictNotice): string {
   const message = `${episode} ${outcomes[notice.verdict]}`
   return notice.comment ? `${message}\nКоментар модератора: ${notice.comment}` : message
 }
+
+export interface NewEpisodeNotice {
+  episodeId: number
+  comicTitle: string
+  episodeNumber: number
+  episodeTitle: string
+}
+
+// Titles are at most 100 characters each and the column has no limit, so nothing is cut.
+export const newEpisodeMessage = (notice: Omit<NewEpisodeNotice, 'episodeId'>): string =>
+  `Новий епізод коміксу «${notice.comicTitle}»: епізод ${notice.episodeNumber} «${notice.episodeTitle}»`
 
 export function createNotificationService({ users }: { users: UserRepository }) {
   const unreadOf = async (userId: number): Promise<UnreadCountResponse> => ({
@@ -75,6 +87,14 @@ export function createNotificationService({ users }: { users: UserRepository }) 
 
     moderationVerdict(userId: number, notice: VerdictNotice, tx: Queryable): Promise<void> {
       return users.insertNotification(userId, 'moderation', moderationVerdictMessage(notice), tx)
+    },
+
+    /**
+     * Tells every reader who keeps the comic in their library that an episode came out. Call it once, in the
+     * transaction that publishes the episode: nothing here looks for an earlier notification.
+     */
+    newEpisode(notice: NewEpisodeNotice, tx: Queryable): Promise<void> {
+      return users.notifyLibraryReaders(notice.episodeId, newEpisodeMessage(notice), tx)
     },
 
     paymentSucceeded(userId: number, coins: number, tx: Queryable): Promise<void> {

@@ -3,7 +3,7 @@ import * as z from 'zod'
 import { pageSchema } from './catalog.js'
 import type { PageInfo } from './catalog.js'
 
-/** The values of `notification.type`. Nothing produces 'new_episode' yet. */
+/** The values of `notification.type`. */
 export const NOTIFICATION_TYPES = ['moderation', 'new_episode', 'payment'] as const
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
 

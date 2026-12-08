@@ -17,7 +17,7 @@ if (!connectionString) {
 }
 
 // Written like the ones of the API. Dated days back, so that nothing takes them for news that is still to be sent.
-// There is no «новий епізод» sample: the application does not produce such notifications.
+// There is no «новий епізод» sample: those appear when an episode of a comic in somebody's library is published.
 const SAMPLE_NOTIFICATIONS = `
   INSERT INTO notification (user_id, type, message, is_read, created_at)
   SELECT u.id, s.type, s.message, s.is_read, now() - make_interval(days => s.days_ago)

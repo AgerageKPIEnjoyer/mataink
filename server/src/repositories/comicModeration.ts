@@ -66,6 +66,14 @@ export interface VerdictTargetRow {
   ownerId: number
 }
 
+/** An episode that has just become published. */
+export interface PublishedEpisode {
+  episodeId: number
+  episodeNumber: number
+  episodeTitle: string
+  comicTitle: string
+}
+
 export interface AuditRecord {
   moderatorId: number
   comicId: number
@@ -216,15 +224,24 @@ export function createModerationQueries(db: Queryable) {
     },
 
     /**
-     * Marks the approved episodes whose publication date has come. One statement, safe to run at any time and more
-     * than once. Readers do not depend on it: the visibility rules look at the date themselves.
+     * Marks the approved episodes whose publication date has come and returns them by comic and episode number (an
+     * UPDATE alone returns them in no particular order). One statement, safe to run at any time and more than once: an
+     * episode is returned by one run only. Readers do not depend on it: the visibility rules look at the date
+     * themselves.
      */
-    async publishDueEpisodes(): Promise<number> {
-      const result = await db.query(
-        `UPDATE episode SET status = 'published'
-          WHERE status = 'approved' AND (publish_at IS NULL OR publish_at <= now())`,
+    async publishDueEpisodes(tx: Queryable = db): Promise<PublishedEpisode[]> {
+      const result = await tx.query<PublishedEpisode>(
+        `WITH published AS (
+             UPDATE episode e SET status = 'published'
+               FROM comic c
+              WHERE c.id = e.comic_id AND e.status = 'approved' AND (e.publish_at IS NULL OR e.publish_at <= now())
+             RETURNING e.id, e.comic_id, e.number, e.title, c.title AS comic_title
+         )
+         SELECT id AS "episodeId", number AS "episodeNumber", title AS "episodeTitle", comic_title AS "comicTitle"
+           FROM published
+          ORDER BY comic_id, number`,
       )
-      return result.rowCount ?? 0
+      return result.rows
     },
   }
 }

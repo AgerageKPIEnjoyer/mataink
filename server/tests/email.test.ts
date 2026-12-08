@@ -134,10 +134,24 @@ describe('what is sent', () => {
     expect(mail.sent[0]!.text).toMatch(/\nДата: \d{1,2} \S+ \d{4}, \d{2}:\d{2} \(за Києвом\)\n/)
   })
 
-  it('not what is older than a day, and not «new episode»', async () => {
+  it('a new episode goes out under its own subject', async () => {
+    const userId = await fx.createUser()
+    const message = 'Новий епізод коміксу «Titanblade»: епізод 2 «Розлом»'
+    await insert(userId, message, 'new_episode')
+    const mail = fakeMail()
+
+    await delivery(mail).deliverPending()
+
+    const [row] = await rows()
+    expect(mail.sent).toEqual([{ to: await addressOf(userId), ...composeEmail('new_episode', message, row!.createdAt) }])
+    expect(mail.sent[0]!.subject).toBe('MataInk: новий епізод')
+    expect(row!.sent).toBe(true)
+  })
+
+  it('not what is older than a day', async () => {
     const userId = await fx.createUser()
     await insert(userId, 'old', 'payment', 25 * 60)
-    await insert(userId, 'episode', 'new_episode')
+    await insert(userId, 'old episode', 'new_episode', 25 * 60)
     await insert(userId, 'recent', 'payment', 23 * 60)
     const mail = fakeMail()
 

@@ -354,6 +354,31 @@ async function run() {
     expect((await library()).total === 0, 'the comic stayed in the library')
     return ascend.title
   })
+
+  await check('New account: told about a new episode in the library', async () => {
+    const token = newcomer
+    await api('PUT', `/api/library/${comicId}`, { token })
+    const second = (
+      await api('POST', `/api/author/comics/${comicId}/episodes`, {
+        token: author.token,
+        json: { title: 'Smoke sequel', accessType: 'free' },
+        expected: 201,
+      })
+    ).body
+    const preview = formWith('preview', placeholderPng(160, 160, 'smoke', 2), 'preview.png', 'image/png')
+    await api('PUT', `/api/author/episodes/${second.id}/preview`, { token: author.token, form: preview, expected: 204 })
+    const archive = formWith('archive', readFileSync(CBZ), 'sample-episode.cbz', 'application/zip')
+    await api('POST', `/api/author/episodes/${second.id}/archive`, { token: author.token, form: archive })
+    await api('POST', `/api/author/episodes/${second.id}/submit`, { token: author.token })
+    const moderator = await login('moderator@mataink.local', 'Moderator2026')
+    await api('POST', `/api/moderation/episodes/${second.id}/verdict`, {
+      token: moderator.token,
+      json: { verdict: 'approve' },
+    })
+    const [latest] = (await api('GET', '/api/notifications', { token })).body.items
+    expect(latest?.type === 'new_episode' && latest.message.includes(smokeTitle), 'no notification about the episode')
+    return latest.message
+  })
 }
 
 let failed = false

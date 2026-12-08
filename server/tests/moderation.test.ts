@@ -441,7 +441,7 @@ describe('scheduled publication', () => {
 
     const lines: string[] = []
     const logger = createLoggerWithSink((_level, line) => lines.push(line))
-    const job = createPublicationJob(() => comics.publishDueEpisodes(), logger)
+    const job = createPublicationJob(async () => (await comics.publishDueEpisodes()).length, logger)
     await job.run()
 
     const statusOf = async (id: number) => (await episodeRow(id)).status
@@ -454,7 +454,7 @@ describe('scheduled publication', () => {
     expect(JSON.parse(lines[0]!)).toMatchObject({ event: 'episodes_published', count: 2 })
 
     await job.run()
-    expect(await comics.publishDueEpisodes()).toBe(0)
+    expect(await comics.publishDueEpisodes()).toEqual([])
     expect(lines).toHaveLength(1)
   })
 
@@ -467,7 +467,7 @@ describe('scheduled publication', () => {
     await pool.query("UPDATE episode SET publish_at = now() - interval '1 second' WHERE id = $1", [episodeId])
     expect((await read()).status).toBe(200)
     expect((await episodeRow(episodeId)).status).toBe('approved')
-    expect(await comics.publishDueEpisodes()).toBe(1)
+    expect(await comics.publishDueEpisodes()).toMatchObject([{ episodeId, episodeNumber: 1 }])
     expect((await read()).status).toBe(200)
   })
 })

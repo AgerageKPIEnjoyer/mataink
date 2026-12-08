@@ -40,8 +40,8 @@ export interface NotificationRow {
   createdAt: Date
 }
 
-/** The types of notification that are also sent by e-mail. */
-export type EmailType = Extract<NotificationType, 'moderation' | 'payment'>
+/** The types of notification that are also sent by e-mail: all of them (ТЗ 4.1.5). */
+export type EmailType = NotificationType
 
 export interface EmailClaim {
   id: number
@@ -294,6 +294,23 @@ export function createUserRepository(db: Queryable) {
       await tx.query('INSERT INTO notification (user_id, type, message) VALUES ($1, $2, $3)', [userId, type, message])
     },
 
+    /**
+     * One 'new_episode' notification for every reader who keeps the comic of this episode in their library. Not for
+     * the comic's own author, and for nobody when the comic or the episode is not shown.
+     */
+    async notifyLibraryReaders(episodeId: number, message: string, tx: Queryable = db): Promise<void> {
+      await tx.query(
+        `INSERT INTO notification (user_id, type, message)
+         SELECT rc.user_id, 'new_episode', $2::text
+           FROM episode e
+           JOIN comic c ON c.id = e.comic_id
+           JOIN reader_comic rc ON rc.comic_id = c.id AND rc.in_library
+          WHERE e.id = $1 AND rc.user_id <> c.owner_id
+            AND c.status = 'published' AND NOT c.is_hidden AND NOT e.is_hidden`,
+        [episodeId, message],
+      )
+    },
+
     /** Newest first; the id decides between rows of the same moment. */
     async listNotifications(userId: number, limit: number, offset: number): Promise<NotificationRow[]> {
       const result = await db.query<NotificationRow>(
@@ -352,7 +369,7 @@ export function createUserRepository(db: Queryable) {
             AND n.id = (SELECT id
                           FROM notification
                          WHERE emailed_at IS NULL
-                           AND type IN ('moderation', 'payment')
+                           AND type IN ('moderation', 'payment', 'new_episode')
                            AND created_at > now() - make_interval(hours => $2)
                            AND id <> ALL($1::int[])
                          ORDER BY created_at, id

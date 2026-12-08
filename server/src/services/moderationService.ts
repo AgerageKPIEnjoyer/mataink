@@ -172,6 +172,18 @@ export function createModerationService({
           }
           // The project is moderated together with its first episode and appears in the catalog with it.
           await comics.publishComic(episode.comicId, tx)
+          // With a publication date ahead, the publication job tells the readers instead.
+          if (approved === 'published') {
+            await notifications.newEpisode(
+              {
+                episodeId,
+                comicTitle: episode.comicTitle,
+                episodeNumber: episode.number,
+                episodeTitle: episode.title,
+              },
+              tx,
+            )
+          }
           next = approved
         } else {
           next = verdict === 'return' ? 'returned' : 'rejected'
@@ -203,9 +215,18 @@ export function createModerationService({
       return { status }
     },
 
-    /** Used by the publication job. Returns how many episodes became published. */
+    /**
+     * Used by the publication job. Returns how many episodes became published. The new status and the notifications
+     * of the readers are one transaction: after a failure the next run does both again.
+     */
     publishDueEpisodes(): Promise<number> {
-      return comics.publishDueEpisodes()
+      return runInTransaction(async (tx) => {
+        const published = await comics.publishDueEpisodes(tx)
+        for (const episode of published) {
+          await notifications.newEpisode(episode, tx)
+        }
+        return published.length
+      })
     },
   }
 }

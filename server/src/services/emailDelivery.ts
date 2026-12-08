@@ -1,4 +1,5 @@
-// E-mail copies of the notifications about payments and moderation verdicts (ТЗ 4.1.2-07, 4.1.5, 4.5.2-03).
+// E-mail copies of the notifications about payments, moderation verdicts and new episodes (ТЗ 4.1.2-07, 4.1.5,
+// 4.5.2-03).
 // The notification rows are the queue. They are written by the transactions of those events; this file runs apart
 // from them, so nothing that goes wrong here can undo a payment or a verdict.
 // Logs carry ids and error codes only: never an address, a subject, a text or the message of an error.
@@ -16,6 +17,7 @@ export const MAX_REFUSALS = 5
 const SUBJECTS: Record<EmailType, string> = {
   payment: 'MataInk: результат оплати',
   moderation: 'MataInk: рішення модератора',
+  new_episode: 'MataInk: новий епізод',
 }
 
 /** «8 грудня 2026, 22:05», Kyiv time whatever the time zone of the machine. */
