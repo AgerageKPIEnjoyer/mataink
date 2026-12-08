@@ -40,6 +40,21 @@ export interface NotificationRow {
   createdAt: Date
 }
 
+/** The types of notification that are also sent by e-mail. */
+export type EmailType = Extract<NotificationType, 'moderation' | 'payment'>
+
+export interface EmailClaim {
+  id: number
+  userId: number
+  type: EmailType
+  message: string
+  createdAt: Date
+  /** The owner's current address. */
+  email: string
+  /** `emailed_at` as text: a JavaScript date would lose the microseconds and never match it again. */
+  claimedAt: string
+}
+
 export interface UserCredentials {
   id: number
   passwordHash: string
@@ -322,6 +337,41 @@ export function createUserRepository(db: Queryable) {
 
     async markAllNotificationsRead(userId: number): Promise<void> {
       await db.query('UPDATE notification SET is_read = true WHERE user_id = $1 AND NOT is_read', [userId])
+    },
+
+    /**
+     * Takes the oldest notification that still has to be e-mailed and marks it as sent, in one statement. Two senders
+     * never get the same row. Null when nothing is due.
+     */
+    async claimNotificationForEmail(skipIds: number[], maxAgeHours: number): Promise<EmailClaim | null> {
+      const result = await db.query<EmailClaim>(
+        `UPDATE notification n
+            SET emailed_at = now()
+           FROM users u
+          WHERE u.id = n.user_id
+            AND n.id = (SELECT id
+                          FROM notification
+                         WHERE emailed_at IS NULL
+                           AND type IN ('moderation', 'payment')
+                           AND created_at > now() - make_interval(hours => $2)
+                           AND id <> ALL($1::int[])
+                         ORDER BY created_at, id
+                         LIMIT 1
+                           FOR UPDATE SKIP LOCKED)
+         RETURNING n.id, n.user_id AS "userId", n.type, n.message, n.created_at AS "createdAt", u.email,
+                   n.emailed_at::text AS "claimedAt"`,
+        [skipIds, maxAgeHours],
+      )
+      return result.rows[0] ?? null
+    },
+
+    /** Undoes a claim after a failed send; only if the row still carries that very claim. */
+    async releaseEmailClaim(notificationId: number, claimedAt: string): Promise<boolean> {
+      const result = await db.query(
+        'UPDATE notification SET emailed_at = NULL WHERE id = $1 AND emailed_at = $2::timestamptz',
+        [notificationId, claimedAt],
+      )
+      return result.rowCount === 1
     },
   }
 }

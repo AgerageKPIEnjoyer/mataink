@@ -1,5 +1,7 @@
 import { loadAuthConfig } from './auth.js'
 import type { AuthConfig } from './auth.js'
+import { loadMailConfig } from './mail.js'
+import type { MailConfig } from './mail.js'
 import { loadPaymentConfig } from './payment.js'
 import type { PaymentConfig } from './payment.js'
 
@@ -19,6 +21,8 @@ export interface AppConfig {
   publishJobIntervalSeconds: number
   auth: AuthConfig
   payment: PaymentConfig
+  /** Null: no e-mail is sent. */
+  mail: MailConfig | null
 }
 
 /**
@@ -76,5 +80,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     logDir: env.LOG_DIR?.trim() || 'logs',
     auth: loadAuthConfig(env),
     payment: loadPaymentConfig(env, port),
+    mail: loadMailConfig(env),
   }
 }

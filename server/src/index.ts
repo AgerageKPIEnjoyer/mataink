@@ -3,12 +3,15 @@ import { loadConfig } from './config/env.js'
 import { loadStorageConfig } from './config/storage.js'
 import { createPool, startPool } from './db/pool.js'
 import { createTransactionRunner } from './db/transaction.js'
+import { createSmtpMailClient } from './integrations/mail/mailClient.js'
 import { createStorageClient } from './integrations/storage/storageClient.js'
+import { createEmailJob } from './jobs/emailJob.js'
 import { createPublicationJob } from './jobs/publicationJob.js'
 import { startJob } from './jobs/scheduler.js'
 import { createLogger } from './logger.js'
 import { createComicRepository } from './repositories/comicRepository.js'
 import { createUserRepository } from './repositories/userRepository.js'
+import { createEmailDelivery } from './services/emailDelivery.js'
 import { createModerationService } from './services/moderationService.js'
 import { createNotificationService } from './services/notificationService.js'
 import { createStorageService } from './services/storageService.js'
@@ -34,10 +37,11 @@ server.requestTimeout = 30 * 60_000
 void startPool(pool, config.dbPoolMax, logger)
 
 // Background jobs run in this process. They are started here and not in createApp, so tests have no timers.
+const users = createUserRepository(pool)
 const moderation = createModerationService({
   comics: createComicRepository(pool),
   storage: createStorageService(storage, undefined, logger),
-  notifications: createNotificationService({ users: createUserRepository(pool) }),
+  notifications: createNotificationService({ users }),
   runInTransaction: createTransactionRunner(pool),
   logger,
 })
@@ -46,3 +50,10 @@ startJob(
   config.publishJobIntervalSeconds * 1000,
   logger,
 )
+
+if (config.mail) {
+  const delivery = createEmailDelivery({ users, mail: createSmtpMailClient(config.mail), logger })
+  startJob(createEmailJob(() => delivery.deliverPending()), config.mail.jobIntervalSeconds * 1000, logger)
+} else {
+  logger.info('email_disabled')
+}

@@ -165,6 +165,11 @@ services:
       DATABASE_URL: *database-url
       PG_POOL_MAX: ${PG_POOL_MAX:-5}
       PUBLISH_JOB_INTERVAL_SECONDS: ${PUBLISH_JOB_INTERVAL_SECONDS:-60}
+      # E-mail copies of notifications go to Mailpit. There is no "depends_on": the API also starts and works without it.
+      SMTP_HOST: mail
+      SMTP_PORT: "1025"
+      SMTP_FROM: ${SMTP_FROM:-}
+      MAIL_JOB_INTERVAL_SECONDS: ${MAIL_JOB_INTERVAL_SECONDS:-60}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       ACCESS_TOKEN_TTL_SECONDS: ${ACCESS_TOKEN_TTL_SECONDS:-900}
       REFRESH_TOKEN_TTL_SECONDS: ${REFRESH_TOKEN_TTL_SECONDS:-604800}

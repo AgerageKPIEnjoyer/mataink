@@ -1,5 +1,5 @@
 // In-app notifications (ТЗ 4.1.4-17, 4.1.5): results of payments and moderation verdicts, and reading them back.
-// E-mail delivery comes later.
+// The e-mail copies are sent apart from these, by emailDelivery.ts.
 import { NOTIFICATIONS_PAGE_SIZE, pluralize } from '@mataink/shared'
 import type { ModerationVerdict, NotificationListResponse, UnreadCountResponse } from '@mataink/shared'
 import type { Queryable } from '../db/transaction.js'
