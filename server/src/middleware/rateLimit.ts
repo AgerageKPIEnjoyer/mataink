@@ -44,13 +44,23 @@ export const DEFAULT_RATE_LIMITS: RateLimitSettings = {
   write: { windowMs: MINUTE, limit: 60 },
 }
 
+declare module 'express-serve-static-core' {
+  interface Request {
+    /**
+     * Set when a signed-in user's request was counted by a limiter and let through. Only then is a large body of a
+     * refused request read to its end (see refusal.ts): the limit is what bounds how often one user can ask for that.
+     */
+    withinUserLimit?: boolean
+  }
+}
+
 export function createRateLimiters(
   settings: RateLimitSettings,
   logger: Logger,
 ): Record<keyof RateLimitSettings, RequestHandler> {
   // A limiter placed after requireAuth counts per user; without a user it counts per IP address.
-  const create = (name: keyof RateLimitSettings): RequestHandler =>
-    rateLimit({
+  const create = (name: keyof RateLimitSettings): RequestHandler => {
+    const limiter = rateLimit({
       windowMs: settings[name].windowMs,
       limit: settings[name].limit,
       standardHeaders: 'draft-8',
@@ -61,6 +71,14 @@ export function createRateLimiters(
         next(rateLimitedError())
       },
     })
+    return (req, res, next) =>
+      limiter(req, res, (error?: unknown) => {
+        if (error === undefined && req.auth) {
+          req.withinUserLimit = true
+        }
+        next(error)
+      })
+  }
 
   return {
     login: create('login'),

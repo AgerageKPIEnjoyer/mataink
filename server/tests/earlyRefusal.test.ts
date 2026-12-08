@@ -1,6 +1,6 @@
 // A refusal that is decided before the body of an upload has arrived must still reach the client, also when the
 // client asked for "Connection: close" (reverse proxies do) and goes on writing. A real server and socket are needed:
-// supertest sends too little to show it.
+// supertest sends too little to show it. For the limits of what is read, see refusalDrain.test.ts.
 import { request as httpRequest } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -34,8 +34,15 @@ afterAll(async () => {
 
 const MB = 1024 * 1024
 
-/** Sends the whole body whatever the server says meanwhile. Resolves with the status, or the error of the socket. */
-function upload(path: string, token: string, size: number): Promise<number | string> {
+interface Outcome {
+  /** The status of the answer; null when none arrived. */
+  status: number | null
+  /** The error of the socket; null when the whole body could be sent. */
+  failure: string | null
+}
+
+/** Sends the whole body whatever the server says meanwhile. */
+function upload(path: string, token: string, size: number): Promise<Outcome> {
   const head = Buffer.from('--x\r\nContent-Disposition: form-data; name="image"; filename="p.png"\r\n\r\n')
   const tail = Buffer.from('\r\n--x--\r\n')
   return new Promise((resolve) => {
@@ -58,7 +65,7 @@ function upload(path: string, token: string, size: number): Promise<number | str
       res.resume()
     })
     req.on('error', (error: NodeJS.ErrnoException) => (failure = error.code ?? error.message))
-    req.on('close', () => resolve(failure ?? status ?? 'no answer'))
+    req.on('close', () => resolve({ status, failure }))
 
     const chunk = Buffer.alloc(64 * 1024)
     let left = size
@@ -80,22 +87,29 @@ function upload(path: string, token: string, size: number): Promise<number | str
 }
 
 describe('a refusal decided before the upload has arrived', () => {
+  // A stranger's 9 MiB are not read: the answer comes first, and then the server closes the connection.
   it('reaches a client with an expired token (401)', async () => {
-    expect(await upload('/api/author/episodes/1/pages', 'Bearer expired', 9 * MB)).toBe(401)
+    expect((await upload('/api/author/episodes/1/pages', 'Bearer expired', 9 * MB)).status).toBe(401)
   })
 
   it('reaches the author of an episode that cannot take pages (409), and of a missing one (404)', async () => {
     const comicId = await fx.createComic({ ownerId: authorId, status: 'draft' })
     const episodeId = await fx.createEpisode({ comicId, number: 1, status: 'on_moderation' })
 
-    expect(await upload(`/api/author/episodes/${episodeId}/pages`, authorization, 9 * MB)).toBe(409)
-    expect(await upload('/api/author/episodes/999999/pages', authorization, 9 * MB)).toBe(404)
+    const locked = await upload(`/api/author/episodes/${episodeId}/pages`, authorization, 9 * MB)
+    const missing = await upload('/api/author/episodes/999999/pages', authorization, 9 * MB)
+
+    expect(locked).toEqual({ status: 409, failure: null })
+    expect(missing).toEqual({ status: 404, failure: null })
   })
 
   it('reaches the sender of a file that is too large (413)', async () => {
     const comicId = await fx.createComic({ ownerId: authorId, status: 'draft' })
     const episodeId = await fx.createEpisode({ comicId, number: 1, status: 'draft' })
 
-    expect(await upload(`/api/author/episodes/${episodeId}/pages`, authorization, 12 * MB)).toBe(413)
+    expect(await upload(`/api/author/episodes/${episodeId}/pages`, authorization, 12 * MB)).toEqual({
+      status: 413,
+      failure: null,
+    })
   })
 })

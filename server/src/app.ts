@@ -19,6 +19,7 @@ import { createSandboxGateway, WEBHOOK_PATH } from './integrations/payment/sandb
 import type { StorageClient } from './integrations/storage/storageClient.js'
 import type { Logger } from './logger.js'
 import { createOptionalAuth, createRequireAuth, requireAuthor } from './middleware/auth.js'
+import { limitSmallBody, SMALL_BODY_MAX_BYTES } from './middleware/bodyLimit.js'
 import { createErrorHandler, notFoundHandler } from './middleware/errorHandler.js'
 import { createRateLimiters, DEFAULT_RATE_LIMITS } from './middleware/rateLimit.js'
 import type { RateLimitSettings } from './middleware/rateLimit.js'
@@ -92,7 +93,10 @@ export function createApp({
   app.use(helmet())
   // Before the JSON parser: the webhook signature is checked against the raw bytes.
   app.use(WEBHOOK_PATH, createPaymentWebhookController({ transactions, rateLimiters }))
-  app.use(express.json({ limit: '10kb' }))
+  app.use(
+    limitSmallBody((req) => Boolean(req.is('application/json'))),
+    express.json({ limit: SMALL_BODY_MAX_BYTES, inflate: false }),
+  )
 
   app.get('/api/health', (_req, res) => {
     const body: HealthResponse = { status: 'ok' }

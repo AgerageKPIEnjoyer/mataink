@@ -10,13 +10,11 @@ import {
 } from '@mataink/shared'
 import { notFoundError, unauthorizedError } from '../errors.js'
 import { requireRole } from '../middleware/auth.js'
+import { limitSmallBody, SMALL_BODY_MAX_BYTES } from '../middleware/bodyLimit.js'
 import type { createRateLimiters } from '../middleware/rateLimit.js'
 import type { TransactionService } from '../services/transactionService.js'
 import { parseInput } from '../validation/parse.js'
 import { parseId } from './params.js'
-
-/** The webhook has its own raw body parser, so it also has its own size limit. */
-export const WEBHOOK_BODY_LIMIT = '10kb'
 
 export interface FinanceControllerDependencies {
   transactions: TransactionService
@@ -117,7 +115,8 @@ export function createPaymentWebhookController({
 }: Omit<FinanceControllerDependencies, 'requireAuth'>): Router {
   const router = Router()
 
-  router.post('/', rateLimiters.webhook, express.raw({ type: () => true, limit: WEBHOOK_BODY_LIMIT }), async (req, res) => {
+  const rawBodyParser = express.raw({ type: () => true, limit: SMALL_BODY_MAX_BYTES, inflate: false })
+  router.post('/', rateLimiters.webhook, limitSmallBody(), rawBodyParser, async (req, res) => {
     // Without a body the parser leaves req.body unset.
     const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)
     await transactions.handleWebhook(rawBody, req.headers)
