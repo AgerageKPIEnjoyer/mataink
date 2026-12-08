@@ -1,8 +1,21 @@
-# Local infrastructure: PostgreSQL, S3-compatible storage, SMTP sink.
-#   docker compose up -d db storage mail
-# Defaults below are for local development only; override them in .env (see .env.example).
-# Ports are bound to 127.0.0.1 so the services are not reachable from the network.
+# The whole application, or only the infrastructure for development.
+#   docker compose up --build -d                  the application at http://localhost:8080
+#   docker compose --profile demo up --build -d   the same with demo data
+#   docker compose up -d db storage mail          infrastructure only, for "npm run dev"
+# Values come from .env (copy .env.example). Secrets have no defaults here. Published ports are bound to 127.0.0.1,
+# so nothing is reachable from the network. See README.md, "Розгортання".
 name: mataink
+
+# Used by the containers that talk to the storage. S3_ENDPOINT is the address inside Compose, not the one in .env.
+x-s3-env: &s3-env
+  S3_ENDPOINT: http://storage:8333
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
+  S3_BUCKET: ${S3_BUCKET:-mataink}
+  S3_FORCE_PATH_STYLE: "true"
+
+x-database-url: &database-url postgresql://${POSTGRES_USER:-mataink}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-mataink}
 
 services:
   db:
@@ -13,15 +26,20 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-mataink}
       POSTGRES_USER: ${POSTGRES_USER:-mataink}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mataink_dev}
+      # Applied only when the data volume is created.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     ports:
       # 5433 on the host by default so it does not clash with a locally installed PostgreSQL on 5432.
       - "127.0.0.1:${DB_PORT:-5433}:5432"
     volumes:
       # PostgreSQL 18+ images keep data under /var/lib/postgresql/18/docker, so the volume is mounted one level up.
       - db_data:/var/lib/postgresql
-      # Scripts run in file-name order, only when the data directory is empty (first start).
-      - ./db/init:/docker-entrypoint-initdb.d:ro
+      # Scripts run in file-name order, only when the data directory is empty (first start). They are listed one by
+      # one: the demo data (99_dev_seed.sql) is loaded only by the profile "demo", never by a plain start.
+      - ./db/init/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./db/init/02_reference_data.sql:/docker-entrypoint-initdb.d/02_reference_data.sql:ro
+      - ./db/init/03_moderator.sql:/docker-entrypoint-initdb.d/03_moderator.sql:ro
+    networks: [backend]
     healthcheck:
       # -h forces TCP: the temporary server that runs the init scripts listens only on the Unix socket.
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -50,15 +68,19 @@ services:
     environment:
       # The S3 gateway takes its (admin) credentials from the AWS_* variables.
       # Never leave them empty: without any identity SeaweedFS accepts anonymous requests.
-      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-mataink}
-      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-mataink_dev_secret}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
       # Created on startup if it does not exist (read by "weed mini").
       S3_BUCKET: ${S3_BUCKET:-mataink}
     ports:
+      # Only the S3 API: the browser loads images from it with signed links. The filer (8888) has no authentication
+      # and must never be published.
       - "127.0.0.1:${S3_PORT:-8333}:8333"
     volumes:
       # Both object data and filer metadata live under /data.
       - storage_data:/data
+    # The web container is not on this network, so it cannot reach the storage at all.
+    networks: [storage]
     healthcheck:
       # Healthy only when the bucket exists (asked from the internal filer; it is created shortly after S3 starts)
       # and the S3 gateway answers.
@@ -75,7 +97,145 @@ services:
     ports:
       - "127.0.0.1:${SMTP_PORT:-1025}:1025"
       - "127.0.0.1:${MAIL_UI_PORT:-8025}:8025"
+    networks: [backend]
+
+  # One-shot: makes sure the bucket exists. It also builds the server image, which "server" and "demo-init" reuse:
+  # every way of starting those two starts this service first.
+  init:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    image: mataink-server
+    restart: "no"
+    working_dir: /app
+    # Under /app, so that the script finds the packages in /app/node_modules.
+    command: ["node", "scripts/ensure-bucket.mjs"]
+    environment: *s3-env
+    volumes:
+      - ./scripts:/app/scripts:ro
+    networks: [storage]
+    depends_on:
+      storage:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  # One-shot, profile "demo" only: demo accounts and comics, then their images.
+  demo-init:
+    image: mataink-server
+    pull_policy: never
+    profiles: [demo]
+    restart: "no"
+    working_dir: /app
+    command: ["sh", "-c", "node scripts/seed-demo.mjs && node scripts/seed-media.mjs"]
+    environment:
+      <<: *s3-env
+      DATABASE_URL: *database-url
+    volumes:
+      - ./scripts:/app/scripts:ro
+      - ./db/init/99_dev_seed.sql:/app/db/init/99_dev_seed.sql:ro
+      # Own pictures for the demo are optional: DEV_ASSETS_DIR=./dev-assets. Without it an empty volume is mounted
+      # (so no folder is created on the host) and the script draws placeholder images.
+      - ${DEV_ASSETS_DIR:-no_dev_assets}:/app/dev-assets:ro
+    networks: [backend, storage]
+    depends_on:
+      db:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+      init:
+        condition: service_completed_successfully
+    healthcheck:
+      disable: true
+
+  server:
+    image: mataink-server
+    pull_policy: never
+    restart: unless-stopped
+    # Forwards SIGTERM to Node, so that a stop does not wait for the kill timeout.
+    init: true
+    # Listed one by one: the development values of .env (localhost addresses, NODE_ENV) must not reach the container.
+    # Not published to the host: nginx ("client") is the only way in.
+    environment:
+      <<: *s3-env
+      NODE_ENV: production
+      PORT: "3000"
+      TRUST_PROXY: "1"
+      LOG_DIR: /app/logs
+      DATABASE_URL: *database-url
+      PG_POOL_MAX: ${PG_POOL_MAX:-5}
+      PUBLISH_JOB_INTERVAL_SECONDS: ${PUBLISH_JOB_INTERVAL_SECONDS:-60}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      ACCESS_TOKEN_TTL_SECONDS: ${ACCESS_TOKEN_TTL_SECONDS:-900}
+      REFRESH_TOKEN_TTL_SECONDS: ${REFRESH_TOKEN_TTL_SECONDS:-604800}
+      # Empty means Secure in production. See README for plain HTTP.
+      COOKIE_SECURE: ${COOKIE_SECURE:-}
+      # The sandbox is on only when .env says so. PAYMENT_WEBHOOK_BASE_URL is deliberately not set: the sandbox gateway
+      # then calls http://localhost:3000, which is this container itself.
+      PAYMENT_SANDBOX: ${PAYMENT_SANDBOX:-}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?set PAYMENT_WEBHOOK_SECRET in .env}
+      # Signed links are opened by the browser, which reaches the storage through the published port.
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:${S3_PORT:-8333}}
+    volumes:
+      - server_logs:/app/logs
+    networks: [web, backend, storage]
+    depends_on:
+      db:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+      init:
+        condition: service_completed_successfully
+      # With the profile "demo" the application starts once the demo data is there; without it this is ignored.
+      demo-init:
+        condition: service_completed_successfully
+        required: false
+
+  client:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    image: mataink-client
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    networks: [web]
+    depends_on:
+      server:
+        condition: service_healthy
+
+  # Daily pg_dump into the volume "backups", the 7 newest are kept. On demand: docker compose run --rm backup once
+  backup:
+    image: mataink-db:18
+    pull_policy: never
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/usr/local/bin/db-backup.sh"]
+    environment:
+      PGHOST: db
+      PGDATABASE: ${POSTGRES_DB:-mataink}
+      PGUSER: ${POSTGRES_USER:-mataink}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - ./scripts/db-backup.sh:/usr/local/bin/db-backup.sh:ro
+      - backups:/backups
+    # The image declares a data volume, which this client container does not need. Without this every "down" would
+    # leave an unnamed volume behind.
+    tmpfs:
+      - /var/lib/postgresql
+    networks: [backend]
+    depends_on:
+      db:
+        condition: service_healthy
+
+networks:
+  web:
+  backend:
+  storage:
 
 volumes:
   db_data:
   storage_data:
+  server_logs:
+  backups:
+  # Stays empty; see demo-init.
+  no_dev_assets:

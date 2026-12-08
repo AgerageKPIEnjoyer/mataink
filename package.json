@@ -14,7 +14,9 @@
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm test --workspaces --if-present",
     "test:storage": "npm run test:storage -w server",
+    "seed:demo": "node --env-file-if-exists=.env scripts/seed-demo.mjs",
     "seed:media": "node --env-file-if-exists=.env scripts/seed-media.mjs",
-    "sample:cbz": "node scripts/make-sample-cbz.mjs"
+    "sample:cbz": "node scripts/make-sample-cbz.mjs",
+    "smoke": "node scripts/smoke.mjs"
   }
 }
