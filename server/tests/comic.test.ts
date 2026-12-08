@@ -83,6 +83,7 @@ describe('GET /api/comics/:id', () => {
         bio: 'Rebecca Wilson & Tim Hook — Eisner nominees.',
         socialLinks: ['https://example.com/rw', 'http://example.org/tim'],
       },
+      libraryState: 'not_added',
     })
   })
 

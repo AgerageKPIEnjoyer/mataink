@@ -3,7 +3,8 @@ import { Link } from 'react-router'
 import type { ComicDetail } from '@mataink/shared'
 import { formatViews, pluralize } from '../features/catalog/format.ts'
 import { searchPath } from '../features/catalog/paths.ts'
-import { BookmarkIcon, ViewsIcon } from './icons.tsx'
+import { ViewsIcon } from './icons.tsx'
+import { LibraryButton } from './library/LibraryButton.tsx'
 import { RatingStars } from './RatingStars.tsx'
 import styles from './ComicInfo.module.css'
 
@@ -36,11 +37,7 @@ export function ComicInfo({ comic }: { comic: ComicDetail }) {
             {[...comic.title][0]}
           </div>
         )}
-        {/* The library is a later slice. */}
-        <button type="button" className={styles.library} disabled title="Скоро буде доступно">
-          <BookmarkIcon />
-          Додати до бібліотеки
-        </button>
+        <LibraryButton key={comic.id} comicId={comic.id} initial={comic.libraryState} />
       </div>
 
       <div className={styles.info}>

@@ -32,25 +32,6 @@
   color: var(--color-placeholder);
 }
 
-.library {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 40px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #fff;
-  background: var(--color-link);
-  border: 0;
-  border-radius: var(--radius);
-}
-
-.library:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
 .info {
   min-width: 0;
 }

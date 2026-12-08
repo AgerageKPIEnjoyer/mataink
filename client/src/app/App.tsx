@@ -7,6 +7,7 @@ import { AuthorCabinetPage } from '../pages/AuthorCabinetPage.tsx'
 import { CatalogPage } from '../pages/CatalogPage.tsx'
 import { ComicPage } from '../pages/ComicPage.tsx'
 import { EpisodeFormPage } from '../pages/EpisodeFormPage.tsx'
+import { LibraryPage } from '../pages/LibraryPage.tsx'
 import { LoginPage } from '../pages/LoginPage.tsx'
 import { ModerationEpisodePage } from '../pages/ModerationEpisodePage.tsx'
 import { ModerationQueuePage } from '../pages/ModerationQueuePage.tsx'
@@ -44,6 +45,7 @@ export default function App() {
                   <Route path="profile/settings" element={<ProfileSettingsPage />} />
                   <Route path="notifications" element={<NotificationsPage />} />
                   <Route element={<ReaderOnly />}>
+                    <Route path="library" element={<LibraryPage />} />
                     <Route path="transactions" element={<TransactionsPage />} />
                   </Route>
                   <Route element={<RequireAuthor />}>

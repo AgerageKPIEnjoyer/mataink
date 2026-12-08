@@ -337,6 +337,23 @@ async function run() {
     expect((await unread()) === 0, 'the notification stayed unread')
     return latest.message
   })
+
+  await check('New account: library add and remove', async () => {
+    const token = newcomer
+    const path = `/api/library/${ascend.id}`
+    const library = async () => (await api('GET', '/api/library', { token })).body
+    await api('PUT', path, { expected: 401 })
+    await api('PUT', path, { token })
+    await api('PUT', path, { token })
+    const saved = await library()
+    expect(saved.total === 1 && saved.items[0].id === ascend.id, `the library holds ${saved.total}`)
+    const page = (await api('GET', `/api/comics/${ascend.id}`, { token })).body
+    expect(page.libraryState === 'added', `the comic page says ${page.libraryState}`)
+    await api('DELETE', path, { token })
+    await api('DELETE', path, { token })
+    expect((await library()).total === 0, 'the comic stayed in the library')
+    return ascend.title
+  })
 }
 
 let failed = false

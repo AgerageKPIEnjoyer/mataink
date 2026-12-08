@@ -199,16 +199,6 @@ a.row:hover {
   border-radius: 999px;
 }
 
-.rowLater {
-  color: var(--color-placeholder);
-}
-
-.later {
-  font-size: 12px;
-  font-weight: 400;
-  text-align: right;
-}
-
 .footer {
   display: flex;
   flex-wrap: wrap;

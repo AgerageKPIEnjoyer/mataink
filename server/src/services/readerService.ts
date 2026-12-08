@@ -1,7 +1,16 @@
-// Reading an episode and counting views (ТЗ 4.1.1-06, 4.1.3-04, 4.1.5-09).
-import type { EpisodeMeta, EpisodeReadResponse, LockReason, ViewResponse } from '@mataink/shared'
+// Reading an episode and counting views (ТЗ 4.1.1-06, 4.1.3-04, 4.1.5-09), and the reader's library (ТЗ 4.1.3-05).
+import { LIBRARY_PAGE_SIZE } from '@mataink/shared'
+import type {
+  ComicListResponse,
+  EpisodeMeta,
+  EpisodeReadResponse,
+  LibraryStateResponse,
+  LockReason,
+  ViewResponse,
+} from '@mataink/shared'
 import { notFoundError } from '../errors.js'
 import type { ComicRepository, EpisodeReadingRow } from '../repositories/comicRepository.js'
+import { toComicListItems } from './catalogService.js'
 import type { StorageService } from './storageService.js'
 import type { AuthContext } from './tokens.js'
 
@@ -80,6 +89,39 @@ export function createReaderService({ comics, storage }: ReaderServiceDependenci
         return { counted: true }
       }
       return { counted: await comics.recordReaderView(auth.userId, episode.episodeId) }
+    },
+
+    async listLibrary(userId: number, page: number): Promise<ComicListResponse> {
+      const { ids, total: pageTotal } = await comics.findLibraryPage(
+        userId,
+        LIBRARY_PAGE_SIZE,
+        (page - 1) * LIBRARY_PAGE_SIZE,
+      )
+      // A page past the end has no rows to carry the total.
+      const total = pageTotal ?? (page > 1 ? await comics.countLibrary(userId) : 0)
+      return {
+        items: await toComicListItems(await comics.findComicCards(ids), storage),
+        page,
+        pageSize: LIBRARY_PAGE_SIZE,
+        total,
+        totalPages: Math.ceil(total / LIBRARY_PAGE_SIZE),
+      }
+    },
+
+    /** Only a published comic that is not hidden can be added; anything else is the same 404. */
+    async addToLibrary(userId: number, comicId: number): Promise<LibraryStateResponse> {
+      if (!(await comics.addToLibrary(userId, comicId))) {
+        throw notFoundError()
+      }
+      return { inLibrary: true }
+    },
+
+    /** Removing what is not there succeeds. A comic that was saved can be removed even after it was hidden. */
+    async removeFromLibrary(userId: number, comicId: number): Promise<LibraryStateResponse> {
+      if (!(await comics.removeFromLibrary(userId, comicId)) && !(await comics.isPublicComic(comicId))) {
+        throw notFoundError()
+      }
+      return { inLibrary: false }
     },
   }
 }

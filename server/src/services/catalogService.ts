@@ -2,6 +2,7 @@
 import { COMICS_PAGE_SIZE, EPISODES_PAGE_SIZE, parseSocialLinks } from '@mataink/shared'
 import type {
   ComicDetail,
+  ComicListItem,
   ComicListQuery,
   ComicListResponse,
   EpisodeListQuery,
@@ -11,12 +12,25 @@ import type {
 import { notFoundError } from '../errors.js'
 import type { TransactionRunner } from '../db/transaction.js'
 import type { Logger } from '../logger.js'
-import type { ComicAccess, ComicRepository } from '../repositories/comicRepository.js'
+import type { ComicAccess, ComicListRow, ComicRepository } from '../repositories/comicRepository.js'
 import { createCatalogAuthoring } from './catalogAuthoring.js'
 import type { StorageService } from './storageService.js'
 import type { AuthContext } from './tokens.js'
 
 const totalPages = (total: number, pageSize: number): number => Math.ceil(total / pageSize)
+
+/** The cards of the catalog and of the library, in the order given. */
+export const toComicListItems = (cards: ComicListRow[], storage: StorageService): Promise<ComicListItem[]> =>
+  Promise.all(
+    cards.map(async (card) => ({
+      id: card.id,
+      title: card.title,
+      coverUrl: await storage.resolveMediaUrl(card.coverUrl),
+      genres: card.genres,
+      authors: card.authors,
+      averageRating: card.averageRating,
+    })),
+  )
 
 export interface CatalogServiceDependencies {
   comics: ComicRepository
@@ -54,16 +68,7 @@ export function createCatalogService({ comics, storage, runInTransaction, logger
       // A page past the end has no rows to carry the total.
       const total = pageTotal ?? (query.page > 1 ? await comics.countCatalog(query.q, query.genre) : 0)
       const cards = await comics.findComicCards(ids)
-      const items = await Promise.all(
-        cards.map(async (card) => ({
-          id: card.id,
-          title: card.title,
-          coverUrl: await storage.resolveMediaUrl(card.coverUrl),
-          genres: card.genres,
-          authors: card.authors,
-          averageRating: card.averageRating,
-        })),
-      )
+      const items = await toComicListItems(cards, storage)
       return {
         items,
         page: query.page,
@@ -79,10 +84,12 @@ export function createCatalogService({ comics, storage, runInTransaction, logger
       if (!comic) {
         throw notFoundError()
       }
-      const [coverUrl, avatarUrl, episodesCount] = await Promise.all([
+      const [coverUrl, avatarUrl, episodesCount, inLibrary] = await Promise.all([
         storage.resolveMediaUrl(comic.coverUrl),
         storage.resolveMediaUrl(comic.authorAvatar),
         comics.countEpisodes(comicId, auth?.userId ?? null, access),
+        // Only a reader has a library (ТЗ 4.1.2-23).
+        auth?.role === 'reader' ? comics.isInLibrary(auth.userId, comicId) : false,
       ])
       return {
         id: comic.id,
@@ -101,6 +108,8 @@ export function createCatalogService({ comics, storage, runInTransaction, logger
           bio: comic.authorBio,
           socialLinks: parseSocialLinks(comic.authorSocialLinks),
         },
+        // 'purchased_only' is a hidden comic: it cannot be added, but what was saved before can be removed.
+        libraryState: inLibrary ? 'added' : access === 'full' ? 'not_added' : 'unavailable',
       }
     },
 

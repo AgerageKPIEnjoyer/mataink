@@ -27,6 +27,8 @@ export function createCatalogController({ catalog, optionalAuth, rateLimiters }:
 
   // The next routes depend on who is asking (hidden comics, purchased episodes).
   router.get('/comics/:comicId', read, optionalAuth, async (req, res) => {
+    // The library state is the viewer's own.
+    res.set('Cache-Control', 'private, no-cache')
     res.json(await catalog.getComic(parseId(req.params.comicId), req.auth))
   })
 

@@ -1,0 +1,60 @@
+.tabs {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 20px;
+  padding: 0 0 4px;
+  list-style: none;
+  /* On a narrow screen the tabs scroll inside their own row, not the page. */
+  overflow-x: auto;
+}
+
+.tab {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 42px;
+  padding: 4px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.current {
+  color: #fff;
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.later {
+  color: var(--color-placeholder);
+  background: var(--color-surface);
+}
+
+.laterNote {
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.error {
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: var(--color-danger);
+}
+
+.empty {
+  margin: 32px 16px;
+  text-align: center;
+  color: var(--color-muted);
+}

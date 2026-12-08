@@ -1,10 +1,11 @@
-// All SQL for the catalog: comics, genres, episodes and view counting.
+// All SQL for the catalog: comics, genres, episodes, view counting and (comicLibrary.ts) the reader's library.
 //
 // Visibility rules are defined once, as constant SQL fragments at the top of this file. The fragments contain no
 // user input: every value (ids, text, page numbers) is passed as a query parameter.
 import type { ComicCreditDto, EpisodeAccess, GenreDto } from '@mataink/shared'
 import type { Queryable } from '../db/transaction.js'
 import { createAuthoringQueries } from './comicAuthoring.js'
+import { createLibraryQueries } from './comicLibrary.js'
 import { createModerationQueries } from './comicModeration.js'
 
 // --- Visibility rules ------------------------------------------------------------------------------------------
@@ -120,6 +121,8 @@ export function createComicRepository(db: Queryable) {
     ...createAuthoringQueries(db),
     // Queue, verdicts and scheduled publication: see comicModeration.ts.
     ...createModerationQueries(db),
+    // The reader's library: see comicLibrary.ts.
+    ...createLibraryQueries(db, { comicIsPublic: COMIC_IS_PUBLIC }),
 
     async listGenres(): Promise<GenreDto[]> {
       const result = await db.query<GenreDto>('SELECT id, name FROM genre ORDER BY id')

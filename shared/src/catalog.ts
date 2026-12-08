@@ -1,5 +1,6 @@
 // Catalog, search, comic page and episode reading: query validation and response shapes used by the API and the client.
 import * as z from 'zod'
+import type { LibraryState } from './library.js'
 
 export const COMICS_PAGE_SIZE = 20
 export const EPISODES_PAGE_SIZE = 10
@@ -112,6 +113,8 @@ export interface ComicDetail {
   /** Episodes the current user can see in the list. */
   episodesCount: number
   author: AuthorProfileDto
+  /** Depends on who is asking; see LibraryState. */
+  libraryState: LibraryState
 }
 
 export type EpisodeAccess = 'free' | 'paid'

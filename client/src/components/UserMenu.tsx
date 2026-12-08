@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { UserDto } from '@mataink/shared'
 import { AUTHOR_HOME } from '../features/author/paths.ts'
+import { LIBRARY_HOME } from '../features/library/paths.ts'
 import { MODERATION_HOME } from '../features/moderation/moderation.ts'
 import { PROFILE_HOME } from '../features/profile/paths.ts'
 import { Avatar } from './Avatar.tsx'
@@ -73,7 +74,12 @@ export function UserMenu({ user, onLogout }: UserMenuProps) {
           <Link to={PROFILE_HOME} className={styles.item} onClick={() => setOpen(false)}>
             Профіль
           </Link>
-          {/* A moderator is not a reader and has no operations (ТЗ 4.1.1-07). */}
+          {/* A moderator is not a reader: no library and no operations (ТЗ 4.1.1-07). */}
+          {user.role === 'reader' && (
+            <Link to={LIBRARY_HOME} className={styles.item} onClick={() => setOpen(false)}>
+              Бібліотека
+            </Link>
+          )}
           {user.role === 'reader' && (
             <Link to="/transactions" className={styles.item} onClick={() => setOpen(false)}>
               Історія операцій

@@ -17,6 +17,7 @@ import {
 import { useAuth } from '../features/auth/useAuth.ts'
 import { AUTHOR_HOME } from '../features/author/paths.ts'
 import { useOpenTopUp } from '../features/finance/topUpContext.ts'
+import { LIBRARY_HOME } from '../features/library/paths.ts'
 import { MODERATION_HOME } from '../features/moderation/moderation.ts'
 import { badgeText, bellLabel } from '../features/notifications/notifications.ts'
 import { useNotifications } from '../features/notifications/notificationsContext.ts'
@@ -41,17 +42,6 @@ function RowLink({ to, icon, children, label }: RowLinkProps) {
       <span className={styles.rowLabel}>{children}</span>
       <ChevronRightIcon />
     </Link>
-  )
-}
-
-/** A part that is not built yet: visible, but not a link. */
-function RowLater({ icon, children }: { icon: ReactNode; children: ReactNode }) {
-  return (
-    <div className={`${styles.row} ${styles.rowLater}`} aria-disabled="true">
-      {icon}
-      <span className={styles.rowLabel}>{children}</span>
-      <span className={styles.later}>Буде доступно пізніше</span>
-    </div>
   )
 }
 
@@ -105,7 +95,11 @@ function Profile({ user }: { user: UserDto }) {
             </button>
           )}
           <nav className={styles.rows} aria-label="Розділи профілю">
-            {view.library && <RowLater icon={<BookIcon />}>Бібліотека</RowLater>}
+            {view.library && (
+              <RowLink to={LIBRARY_HOME} icon={<BookIcon />}>
+                Бібліотека
+              </RowLink>
+            )}
             {view.history && (
               <RowLink to="/transactions" icon={<ReceiptIcon />}>
                 Історія транзакцій

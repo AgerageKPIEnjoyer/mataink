@@ -14,7 +14,7 @@ import {
 } from './controllers/financeController.js'
 import { createModerationController } from './controllers/moderationController.js'
 import { createNotificationController, createProfileController } from './controllers/userController.js'
-import { createReaderController } from './controllers/readerController.js'
+import { createLibraryController, createReaderController } from './controllers/readerController.js'
 import { createTransactionRunner } from './db/transaction.js'
 import { createSandboxGateway, WEBHOOK_PATH } from './integrations/payment/sandboxGateway.js'
 import type { StorageClient } from './integrations/storage/storageClient.js'
@@ -138,7 +138,9 @@ export function createApp({
   }
 
   const catalog = createCatalogService({ comics, storage: storageService, runInTransaction, logger })
+  const reader = createReaderService({ comics, storage: storageService })
   const requireAuth = createRequireAuth(accessTokens)
+  app.use('/api/library', createLibraryController({ reader, requireAuth, rateLimiters }))
   app.use(
     '/api/author',
     createAuthorController({
@@ -164,7 +166,7 @@ export function createApp({
       rateLimiters,
     }),
     createReaderController({
-      reader: createReaderService({ comics, storage: storageService }),
+      reader,
       optionalAuth,
       rateLimiters,
     }),
