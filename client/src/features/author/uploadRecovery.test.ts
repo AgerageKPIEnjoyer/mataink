@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { subscribeToSession } from '../../api/http.ts'
 import { getAccessToken, setAccessToken } from '../../api/tokenStore.ts'
+import { LARGE_UPLOAD_BYTES, MIN_TOKEN_SECONDS, needsFreshToken, uploadForm } from '../../api/upload.ts'
 import { runUpload } from './runUpload.ts'
 import { emptyQueue, isPaused, nextToStart, queueReducer } from './uploadQueue.ts'
 import type { QueueAction, QueueState, UploadKind } from './uploadQueue.ts'
@@ -16,7 +17,8 @@ const ok: Reply = { status: 201, body: { pageCount: 1 } }
 const expired: Reply = { status: 401, body: { error: { code: 'UNAUTHORIZED', message: 'Потрібно увійти в акаунт' } } }
 
 let sent: FakeXhr[]
-let answer: (xhr: FakeXhr) => Reply
+/** 'lost': the connection breaks before an answer arrives. */
+let answer: (xhr: FakeXhr) => Reply | 'lost'
 
 class FakeXhr {
   method = ''
@@ -48,6 +50,10 @@ class FakeXhr {
     queueMicrotask(() => {
       this.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 1 })
       const reply = answer(this)
+      if (reply === 'lost') {
+        this.onerror?.()
+        return
+      }
       this.status = reply.status
       this.responseText = JSON.stringify(reply.body)
       this.onload?.()
@@ -172,5 +178,106 @@ describe('an upload whose access token has expired', () => {
 
     expect(sent).toHaveLength(1)
     expect(queue.statuses()).toEqual(['cancelled'])
+  })
+})
+
+const MB = 1024 * 1024
+
+/** A token that lives 15 minutes from `issuedAt`, by the clock of the server. */
+function jwt({ issuedAt = Math.floor(Date.now() / 1000), lifetime = 900 } = {}): string {
+  const part = (value: object) => btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return `${part({ alg: 'HS256' })}.${part({ sub: '1', iat: issuedAt, exp: issuedAt + lifetime })}.signature`
+}
+
+const upload = (size: number, name = 'episode.cbz') =>
+  uploadForm('/api/author/episodes/7/archive', {
+    method: 'POST',
+    body: (() => {
+      const form = new FormData()
+      form.append('archive', new File([new Uint8Array(size)], name))
+      return form
+    })(),
+  })
+
+describe('an upload that must not be sent twice', () => {
+  // The server accepts every token here: what matters is which one the file is sent with, and how often.
+  beforeEach(() => {
+    answer = () => ok
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('goes out as it is when it is small and the token has time left', async () => {
+    const token = jwt()
+    setAccessToken(token)
+    await upload(MB)
+
+    expect(refreshCalls).toBe(0)
+    expect(tokens()).toEqual([`Bearer ${token}`])
+  })
+
+  it('renews the token first for a large file, and sends it once', async () => {
+    setAccessToken(jwt())
+    await upload(LARGE_UPLOAD_BYTES + 1)
+
+    expect(refreshCalls).toBe(1)
+    expect(tokens()).toEqual(['Bearer fresh'])
+  })
+
+  it('renews the token first when it has less than two minutes left, for any file', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const token = jwt()
+    setAccessToken(token)
+    vi.setSystemTime(Date.now() + (900 - MIN_TOKEN_SECONDS - 5) * 1000)
+    await upload(MB)
+    expect(refreshCalls).toBe(0)
+
+    vi.setSystemTime(Date.now() + 10_000)
+    await upload(MB)
+    expect(refreshCalls).toBe(1)
+    expect(tokens()).toEqual([`Bearer ${token}`, 'Bearer fresh'])
+  })
+
+  it('is not misled by a clock that differs from the server', async () => {
+    // By this computer's clock the token expired long ago, but it has only just arrived.
+    const token = jwt({ issuedAt: Math.floor(Date.now() / 1000) - 3600 })
+    setAccessToken(token)
+    await upload(MB)
+
+    expect(refreshCalls).toBe(0)
+    expect(tokens()).toEqual([`Bearer ${token}`])
+  })
+
+  it('sends nothing when the session turns out to be over', async () => {
+    refresh = sessionOver
+    setAccessToken(jwt())
+
+    await expect(upload(13 * MB)).rejects.toMatchObject({ status: 401 })
+    expect(sent).toEqual([])
+  })
+
+  // The server does not read a larger body with a bad token, and a browser then shows no answer at all.
+  it('renews the token before the next upload when one got no answer', async () => {
+    const token = jwt()
+    setAccessToken(token)
+    answer = () => 'lost'
+    await expect(upload(2 * MB)).rejects.toMatchObject({ code: 'NETWORK_ERROR' })
+    expect(refreshCalls).toBe(0)
+
+    answer = () => ok
+    await upload(2 * MB)
+    await upload(2 * MB)
+
+    expect(refreshCalls).toBe(1)
+    expect(tokens()).toEqual([`Bearer ${token}`, 'Bearer fresh', 'Bearer fresh'])
+  })
+
+  it('counts a file of exactly 12 MiB as small', () => {
+    expect(needsFreshToken(LARGE_UPLOAD_BYTES, 600)).toBe(false)
+    expect(needsFreshToken(LARGE_UPLOAD_BYTES + 1, 600)).toBe(true)
+    expect(needsFreshToken(MB, MIN_TOKEN_SECONDS)).toBe(false)
+    expect(needsFreshToken(MB, MIN_TOKEN_SECONDS - 1)).toBe(true)
+    expect(needsFreshToken(MB, null)).toBe(false)
   })
 })
