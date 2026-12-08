@@ -8,7 +8,8 @@ export type TrustProxySetting = false | number | string
 
 export interface AppConfig {
   port: number
-  isProduction: boolean
+  /** Whether the refresh cookie is marked Secure (sent over HTTPS only). */
+  cookieSecure: boolean
   databaseUrl: string
   /** Connections in the database pool. Each one holds about 68 MB of dictionary memory in PostgreSQL. */
   dbPoolMax: number
@@ -36,6 +37,18 @@ export function parseTrustProxy(value: string | undefined): TrustProxySetting {
   return /^\d+$/.test(text) ? Number(text) : text
 }
 
+/** Empty: Secure in production only. "false" is for a demo served over plain HTTP. */
+function parseCookieSecure(value: string | undefined, isProduction: boolean): boolean {
+  const text = value?.trim()
+  if (!text) {
+    return isProduction
+  }
+  if (text !== 'true' && text !== 'false') {
+    throw new Error('COOKIE_SECURE must be "true", "false" or empty')
+  }
+  return text === 'true'
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const port = Number(env.PORT ?? 3000)
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -56,7 +69,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   return {
     port,
     publishJobIntervalSeconds,
-    isProduction: env.NODE_ENV === 'production',
+    cookieSecure: parseCookieSecure(env.COOKIE_SECURE, env.NODE_ENV === 'production'),
     databaseUrl,
     dbPoolMax,
     trustProxy: parseTrustProxy(env.TRUST_PROXY),

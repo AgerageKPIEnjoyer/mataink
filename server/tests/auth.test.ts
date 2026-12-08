@@ -113,8 +113,8 @@ describe('POST /api/auth/register', () => {
     expect(cookie).not.toContain('Secure')
   })
 
-  it('marks the cookie Secure in production', async () => {
-    app = createTestApp(pool, { config: { isProduction: true } }).app
+  it('marks the cookie Secure when configured so', async () => {
+    app = createTestApp(pool, { config: { cookieSecure: true } }).app
     expect(setCookieHeader(await register('secure@example.com'))).toContain('Secure')
   })
 

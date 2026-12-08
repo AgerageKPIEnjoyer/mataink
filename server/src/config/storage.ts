@@ -1,5 +1,7 @@
 export interface StorageConfig {
   endpoint: string
+  /** The address signed links point to, as the browser reaches the storage. Used for signing only. */
+  publicEndpoint: string
   region: string
   accessKey: string
   secretKey: string
@@ -7,7 +9,8 @@ export interface StorageConfig {
   forcePathStyle: boolean
 }
 
-// Every value is required: there are no built-in fallbacks. Error messages name the variable, never its value.
+// Every value except S3_PUBLIC_ENDPOINT is required: there are no built-in fallbacks.
+// Error messages name the variable, never its value.
 export function loadStorageConfig(env: NodeJS.ProcessEnv = process.env): StorageConfig {
   const required = (name: string): string => {
     const value = env[name]?.trim()
@@ -22,8 +25,11 @@ export function loadStorageConfig(env: NodeJS.ProcessEnv = process.env): Storage
     throw new Error('S3_FORCE_PATH_STYLE must be "true" or "false"')
   }
 
+  const endpoint = required('S3_ENDPOINT')
   return {
-    endpoint: required('S3_ENDPOINT'),
+    endpoint,
+    // Needed only when the API and the browser reach the storage at different addresses (Docker Compose).
+    publicEndpoint: env.S3_PUBLIC_ENDPOINT?.trim() || endpoint,
     region: required('S3_REGION'),
     accessKey: required('S3_ACCESS_KEY'),
     secretKey: required('S3_SECRET_KEY'),

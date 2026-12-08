@@ -45,6 +45,9 @@ export function createS3Client(config: StorageConfig): S3Client {
 
 export function createStorageClient(config: StorageConfig): StorageClient {
   const s3 = createS3Client(config)
+  // The signature of a link covers its host, so links are signed for the address the browser will use. Signing is local
+  // arithmetic: this client never opens a connection.
+  const signer = createS3Client({ ...config, endpoint: config.publicEndpoint })
   const Bucket = config.bucket
 
   return {
@@ -79,7 +82,7 @@ export function createStorageClient(config: StorageConfig): StorageClient {
 
     async presignGetUrl(key, expiresInSeconds = MAX_PRESIGN_TTL_SECONDS, signingDate) {
       assertTtl(expiresInSeconds)
-      return getSignedUrl(s3, new GetObjectCommand({ Bucket, Key: key }), {
+      return getSignedUrl(signer, new GetObjectCommand({ Bucket, Key: key }), {
         expiresIn: expiresInSeconds,
         signingDate,
       })
@@ -87,7 +90,7 @@ export function createStorageClient(config: StorageConfig): StorageClient {
 
     async presignPutUrl(key, contentType, expiresInSeconds = MAX_PRESIGN_TTL_SECONDS) {
       assertTtl(expiresInSeconds)
-      return getSignedUrl(s3, new PutObjectCommand({ Bucket, Key: key, ContentType: contentType }), {
+      return getSignedUrl(signer, new PutObjectCommand({ Bucket, Key: key, ContentType: contentType }), {
         expiresIn: expiresInSeconds,
         // Without this the Content-Type is not part of the signature and the uploader could send any type.
         signableHeaders: new Set(['content-type']),
@@ -96,6 +99,7 @@ export function createStorageClient(config: StorageConfig): StorageClient {
 
     destroy() {
       s3.destroy()
+      signer.destroy()
     },
   }
 }

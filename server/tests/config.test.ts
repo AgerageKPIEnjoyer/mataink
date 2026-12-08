@@ -47,6 +47,19 @@ describe('payment settings', () => {
   })
 })
 
+describe('COOKIE_SECURE', () => {
+  it('follows NODE_ENV when empty', () => {
+    expect(loadConfig(base).cookieSecure).toBe(false)
+    expect(loadConfig({ ...base, COOKIE_SECURE: '', NODE_ENV: 'production' }).cookieSecure).toBe(true)
+  })
+
+  it('can be set explicitly either way', () => {
+    expect(loadConfig({ ...base, COOKIE_SECURE: 'false', NODE_ENV: 'production' }).cookieSecure).toBe(false)
+    expect(loadConfig({ ...base, COOKIE_SECURE: 'true' }).cookieSecure).toBe(true)
+    expect(() => loadConfig({ ...base, COOKIE_SECURE: '0' })).toThrow('COOKIE_SECURE')
+  })
+})
+
 describe('PUBLISH_JOB_INTERVAL_SECONDS', () => {
   it('is a minute unless set, and must be a sensible number of seconds', () => {
     expect(loadConfig(base).publishJobIntervalSeconds).toBe(60)

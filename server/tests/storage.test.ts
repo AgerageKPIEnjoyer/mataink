@@ -16,6 +16,7 @@ describe('loadStorageConfig', () => {
   it('reads every value from the environment', () => {
     expect(loadStorageConfig(env)).toEqual({
       endpoint: env.S3_ENDPOINT,
+      publicEndpoint: env.S3_ENDPOINT,
       region: env.S3_REGION,
       accessKey: env.S3_ACCESS_KEY,
       secretKey: env.S3_SECRET_KEY,
@@ -26,6 +27,12 @@ describe('loadStorageConfig', () => {
 
   it.each(Object.keys(env))('fails when %s is missing', (name) => {
     expect(() => loadStorageConfig({ ...env, [name]: '' })).toThrow(`${name} is required`)
+  })
+
+  it('takes a separate public endpoint for signed links', () => {
+    const config = loadStorageConfig({ ...env, S3_PUBLIC_ENDPOINT: ' http://localhost:8333 ' })
+    expect(config.publicEndpoint).toBe('http://localhost:8333')
+    expect(config.endpoint).toBe(env.S3_ENDPOINT)
   })
 
   it('rejects an ambiguous path-style flag', () => {
@@ -41,6 +48,16 @@ describe('presigned URLs', () => {
     expect(url.host).toBe('storage.invalid:8333')
     expect(url.pathname).toBe('/test-bucket/a/b.png')
     expect(url.searchParams.get('X-Amz-Expires')).toBe('900')
+  })
+
+  it('point at the public endpoint when one is set', async () => {
+    const outside = createStorageClient(loadStorageConfig({ ...env, S3_PUBLIC_ENDPOINT: 'http://localhost:8333' }))
+    for (const link of [await outside.presignGetUrl('a/b.png'), await outside.presignPutUrl('a/b.png', 'image/png')]) {
+      const url = new URL(link)
+      expect(url.origin).toBe('http://localhost:8333')
+      expect(url.pathname).toBe('/test-bucket/a/b.png')
+    }
+    outside.destroy()
   })
 
   it('sign the content type of an upload and carry no body checksum', async () => {

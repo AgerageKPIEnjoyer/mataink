@@ -57,7 +57,7 @@ export function createTestApp(
 ): TestApp {
   const logLines: string[] = []
   const app = createApp({
-    config: { auth: authConfig, isProduction: false, payment: paymentConfig, trustProxy: false, ...overrides.config },
+    config: { auth: authConfig, cookieSecure: false, payment: paymentConfig, trustProxy: false, ...overrides.config },
     pool,
     storage: overrides.storage ?? testStorage,
     uploadTmpDir: overrides.uploadTmpDir,

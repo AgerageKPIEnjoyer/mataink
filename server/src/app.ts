@@ -36,7 +36,7 @@ import { createAccessTokenService } from './services/tokens.js'
 import { createTransactionService } from './services/transactionService.js'
 
 export interface AppDependencies {
-  config: Pick<AppConfig, 'auth' | 'isProduction' | 'payment' | 'trustProxy'>
+  config: Pick<AppConfig, 'auth' | 'cookieSecure' | 'payment' | 'trustProxy'>
   pool: pg.Pool
   logger: Logger
   storage: StorageClient
@@ -109,7 +109,7 @@ export function createApp({
       security,
       requireAuth: createRequireAuth(accessTokens),
       rateLimiters,
-      secureCookie: config.isProduction,
+      secureCookie: config.cookieSecure,
       refreshTokenTtlSeconds: config.auth.refreshTokenTtlSeconds,
     }),
   )
