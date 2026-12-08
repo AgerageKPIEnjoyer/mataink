@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { EpisodeReadResponse } from '@mataink/shared'
 import { getEpisode, recordView } from '../../api/readerApi.ts'
 import { useSessionKey } from '../auth/useSessionKey.ts'
+import { createLinkRefreshGate } from '../linkRefresh.ts'
 import { useResource } from '../useResource.ts'
 import { shouldCountView } from './readerState.ts'
 
@@ -14,7 +15,7 @@ export function useEpisode(comicId: string, number: string) {
   const request = `${comicId}/${number}/${session.key}`
   const resource = useResource(() => getEpisode(comicId, number), request, session.ready)
   const [fresh, setFresh] = useState<{ request: string; episode: EpisodeReadResponse } | null>(null)
-  const refetched = useRef<string | null>(null)
+  const [shouldRefetch] = useState(createLinkRefreshGate)
 
   const refreshLinks = useCallback(async () => {
     try {
@@ -26,11 +27,8 @@ export function useEpisode(comicId: string, number: string) {
 
   /** Called by every page that failed to load; only the first call per episode fetches. */
   const reportImageError = useCallback(() => {
-    if (refetched.current !== request) {
-      refetched.current = request
-      void refreshLinks()
-    }
-  }, [request, refreshLinks])
+    if (shouldRefetch(request)) void refreshLinks()
+  }, [request, refreshLinks, shouldRefetch])
 
   /** Loads the episode again from scratch, e.g. after it was bought. A failure shows the usual retry. */
   const reload = () => {

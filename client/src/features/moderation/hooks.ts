@@ -1,7 +1,8 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { ModerationEpisodeDetail, ModerationVerdict, VerdictInput } from '@mataink/shared'
 import { getModerationEpisode, getModerationQueue, postVerdict } from '../../api/moderationApi.ts'
 import { useSessionKey } from '../auth/useSessionKey.ts'
+import { createLinkRefreshGate } from '../linkRefresh.ts'
 import { useResource } from '../useResource.ts'
 import { checkVerdict, verdictDone } from './moderation.ts'
 import type { VerdictErrors } from './moderation.ts'
@@ -20,7 +21,7 @@ export function useInspection(episodeId: number) {
   const request = `moderation-episode:${episodeId}:${session.key}`
   const resource = useResource(() => getModerationEpisode(episodeId), request, session.ready)
   const [fresh, setFresh] = useState<{ request: string; detail: ModerationEpisodeDetail } | null>(null)
-  const refetched = useRef<string | null>(null)
+  const [shouldRefetch] = useState(createLinkRefreshGate)
 
   const refreshLinks = useCallback(async () => {
     try {
@@ -30,12 +31,10 @@ export function useInspection(episodeId: number) {
     }
   }, [episodeId, request])
 
+  /** Called by every picture that failed to load. */
   const reportImageError = useCallback(() => {
-    if (refetched.current !== request) {
-      refetched.current = request
-      void refreshLinks()
-    }
-  }, [request, refreshLinks])
+    if (shouldRefetch(request)) void refreshLinks()
+  }, [request, refreshLinks, shouldRefetch])
 
   const detail = fresh?.request === request ? fresh.detail : resource.status === 'success' ? resource.data : null
   return { resource, detail, reportImageError, refreshLinks }
