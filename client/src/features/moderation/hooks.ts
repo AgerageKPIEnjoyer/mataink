@@ -3,6 +3,7 @@ import type { ModerationEpisodeDetail, ModerationVerdict, VerdictInput } from '@
 import { getModerationEpisode, getModerationQueue, postVerdict } from '../../api/moderationApi.ts'
 import { useSessionKey } from '../auth/useSessionKey.ts'
 import { createLinkRefreshGate } from '../linkRefresh.ts'
+import { useNotifications } from '../notifications/notificationsContext.ts'
 import { useResource } from '../useResource.ts'
 import { checkVerdict, verdictDone } from './moderation.ts'
 import type { VerdictErrors } from './moderation.ts'
@@ -49,6 +50,7 @@ export function useVerdictForm(detail: ModerationEpisodeDetail, onDone: (message
   const [comment, setComment] = useState('')
   const [errors, setErrors] = useState<VerdictErrors>({})
   const [pending, setPending] = useState<VerdictInput | null>(null)
+  const { refresh: refreshNotifications } = useNotifications()
 
   return {
     verdict,
@@ -74,6 +76,7 @@ export function useVerdictForm(detail: ModerationEpisodeDetail, onDone: (message
     async confirm() {
       if (!pending) return
       const { status } = await postVerdict(detail.episodeId, pending)
+      refreshNotifications()
       onDone(verdictDone(status, detail.comic.title, detail.number))
     },
   }

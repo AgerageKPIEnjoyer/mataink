@@ -1,6 +1,6 @@
 // All SQL for users, their refresh tokens, notifications and author profiles.
 import pg from 'pg'
-import type { UserRole } from '@mataink/shared'
+import type { NotificationType, UserRole } from '@mataink/shared'
 import type { Queryable } from '../db/transaction.js'
 
 // Unique index names from db/init/01_schema.sql.
@@ -32,7 +32,13 @@ export interface AuthorProfileRow {
   socialLinks: string | null
 }
 
-export type NotificationType = 'moderation' | 'new_episode' | 'payment'
+export interface NotificationRow {
+  id: number
+  type: NotificationType
+  message: string
+  isRead: boolean
+  createdAt: Date
+}
 
 export interface UserCredentials {
   id: number
@@ -271,6 +277,51 @@ export function createUserRepository(db: Queryable) {
 
     async insertNotification(userId: number, type: NotificationType, message: string, tx: Queryable = db): Promise<void> {
       await tx.query('INSERT INTO notification (user_id, type, message) VALUES ($1, $2, $3)', [userId, type, message])
+    },
+
+    /** Newest first; the id decides between rows of the same moment. */
+    async listNotifications(userId: number, limit: number, offset: number): Promise<NotificationRow[]> {
+      const result = await db.query<NotificationRow>(
+        `SELECT id, type, message, is_read AS "isRead", created_at AS "createdAt"
+           FROM notification
+          WHERE user_id = $1
+          ORDER BY created_at DESC, id DESC
+          LIMIT $2 OFFSET $3`,
+        [userId, limit, offset],
+      )
+      return result.rows
+    },
+
+    async countNotifications(userId: number): Promise<{ total: number; unread: number }> {
+      const result = await db.query<{ total: number; unread: number }>(
+        `SELECT count(*)::int AS total, (count(*) FILTER (WHERE NOT is_read))::int AS unread
+           FROM notification
+          WHERE user_id = $1`,
+        [userId],
+      )
+      return result.rows[0]!
+    },
+
+    /** Asked often by every open page, so it reads only the unread rows (index on user_id, is_read). */
+    async countUnreadNotifications(userId: number): Promise<number> {
+      const result = await db.query<{ unread: number }>(
+        'SELECT count(*)::int AS unread FROM notification WHERE user_id = $1 AND NOT is_read',
+        [userId],
+      )
+      return result.rows[0]!.unread
+    },
+
+    /** False when the user has no such notification. Marking a read one again is fine. */
+    async markNotificationRead(userId: number, notificationId: number): Promise<boolean> {
+      const result = await db.query('UPDATE notification SET is_read = true WHERE id = $2 AND user_id = $1', [
+        userId,
+        notificationId,
+      ])
+      return result.rowCount === 1
+    },
+
+    async markAllNotificationsRead(userId: number): Promise<void> {
+      await db.query('UPDATE notification SET is_read = true WHERE user_id = $1 AND NOT is_read', [userId])
     },
   }
 }

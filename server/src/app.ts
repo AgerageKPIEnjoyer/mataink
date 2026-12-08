@@ -13,7 +13,7 @@ import {
   createSandboxPaymentController,
 } from './controllers/financeController.js'
 import { createModerationController } from './controllers/moderationController.js'
-import { createProfileController } from './controllers/userController.js'
+import { createNotificationController, createProfileController } from './controllers/userController.js'
 import { createReaderController } from './controllers/readerController.js'
 import { createTransactionRunner } from './db/transaction.js'
 import { createSandboxGateway, WEBHOOK_PATH } from './integrations/payment/sandboxGateway.js'
@@ -125,6 +125,11 @@ export function createApp({
       rateLimiters,
       uploadTmpDir,
     }),
+  )
+
+  app.use(
+    '/api/notifications',
+    createNotificationController({ notifications, requireAuth: createRequireAuth(accessTokens), rateLimiters }),
   )
 
   const finance = { transactions, requireAuth: createRequireAuth(accessTokens), rateLimiters }

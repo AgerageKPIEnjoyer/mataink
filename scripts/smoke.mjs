@@ -12,7 +12,7 @@ import { placeholderPng } from './placeholderPng.mjs'
 
 const WARNING = `WARNING: this check changes the data of the running application. Every run adds a project (hidden at the
 end, it stays in the database), moderation audit records, a purchase, notifications, a top-up of reader@ and a new
-account smoke-…@mataink.local (it stays too; registration allows 10 per hour from one address).
+account smoke-…@mataink.local with a top-up of its own (it stays too; registration allows 10 per hour from one address).
 Do not run it against the data you are going to show.`
 
 const argument = (name) => {
@@ -291,6 +291,7 @@ async function run() {
   })
 
   // A new account: the settings of the demo accounts are never changed.
+  let newcomer
   await check('New account: change nickname', async () => {
     const suffix = Date.now().toString(36)
     const password = `Smoke-${suffix}-1`
@@ -299,6 +300,7 @@ async function run() {
       expected: 201,
     })
     const token = registered.body.accessToken
+    newcomer = token
     const nickname = `smoke_${suffix}`
     await api('PATCH', '/api/profile', { token, json: { nickname } })
     const me = (await api('GET', '/api/auth/me', { token })).body
@@ -308,6 +310,32 @@ async function run() {
     const refused = await api('PATCH', '/api/profile', { token, json: taken, expected: 409 })
     expect(refused.body.error?.code === 'NICKNAME_TAKEN', `code ${refused.body.error?.code}`)
     return nickname
+  })
+
+  await check('New account: top-up shows up as a notification', async () => {
+    const token = newcomer
+    const unread = async () => (await api('GET', '/api/notifications/unread-count', { token })).body.unreadCount
+    expect((await unread()) === 0, 'a new account has unread notifications')
+    const { packages } = (await api('GET', '/api/coin-packages')).body
+    const payment = (
+      await api('POST', '/api/payments/top-up', {
+        token,
+        json: { packageId: packages[0].id, method: 'google_pay' },
+        expected: 201,
+      })
+    ).body
+    await api('POST', `/api/sandbox/payments/${payment.providerPaymentId}/complete`, {
+      token,
+      json: { outcome: 'succeeded' },
+    })
+    expect((await unread()) === 1, 'the counter does not show the payment')
+    const { body, headers } = await api('GET', '/api/notifications', { token })
+    expect(headers.get('cache-control') === 'no-store', 'notifications may be cached')
+    const [latest] = body.items
+    expect(latest?.type === 'payment' && !latest.isRead, 'no unread payment notification in the list')
+    await api('POST', `/api/notifications/${latest.id}/read`, { token })
+    expect((await unread()) === 0, 'the notification stayed unread')
+    return latest.message
   })
 }
 

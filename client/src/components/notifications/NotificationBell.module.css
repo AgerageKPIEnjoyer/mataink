@@ -1,0 +1,89 @@
+.menu {
+  position: relative;
+}
+
+.bell {
+  position: relative;
+  display: inline-flex;
+  padding: 4px;
+  color: var(--color-ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.badge {
+  position: absolute;
+  top: -4px;
+  right: -7px;
+  min-width: 17px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+  color: #fff;
+  background: var(--color-danger);
+  border-radius: 999px;
+}
+
+.dropdown {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 10;
+  width: min(360px, calc(100vw - 32px));
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
+  text-align: left;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 25px rgb(15 23 42 / 12%);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.note {
+  margin: 0;
+  padding: 20px 16px;
+  font-size: 14px;
+  text-align: center;
+  color: var(--color-muted);
+}
+
+.error {
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 13px;
+  color: var(--color-danger);
+}
+
+.all {
+  display: block;
+  padding: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--color-link);
+  text-decoration: none;
+}
+
+.all:hover {
+  background: var(--color-page);
+}
+
+/* Small screens: the bell is not at the edge, so the menu hangs from the right end of the header's buttons. */
+@media (max-width: 760px) {
+  .menu {
+    position: static;
+  }
+}

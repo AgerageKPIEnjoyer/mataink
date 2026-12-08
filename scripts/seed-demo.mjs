@@ -2,6 +2,7 @@
 // have published passwords. The docker compose service "demo-init" (profile "demo") runs it; for development:
 //   npm run seed:demo      then: npm run seed:media
 // The images the data refers to are uploaded separately by scripts/seed-media.mjs.
+// Every run also gives reader@ and emilia@ a few sample notifications, each of them only while they have none.
 import { readFileSync } from 'node:fs'
 import process from 'node:process'
 import pg from 'pg'
@@ -13,6 +14,27 @@ if (!connectionString) {
   console.error('DATABASE_URL is required (copy .env.example to .env)')
   process.exit(1)
 }
+
+// Written like the ones of the API. Dated days back, so that nothing takes them for news that is still to be sent.
+// There is no «новий епізод» sample: the application does not produce such notifications.
+const SAMPLE_NOTIFICATIONS = `
+  INSERT INTO notification (user_id, type, message, is_read, created_at)
+  SELECT u.id, s.type, s.message, s.is_read, now() - make_interval(days => s.days_ago)
+    FROM users u
+    JOIN (VALUES
+      ('reader@mataink.local', 'payment', 'Баланс поповнено на 100 монет', true, 6),
+      ('reader@mataink.local', 'payment', 'Не вдалося поповнити баланс на 500 монет: оплату відхилено', false, 3),
+      ('reader@mataink.local', 'payment', 'Баланс поповнено на 500 монет', false, 2),
+      ('emilia@mataink.local', 'moderation',
+       E'Епізод 23 «Кордон» коміксу «Ascend of Titanblade» повернено на доопрацювання\nКоментар модератора: Репліки на третій сторінці перекриті малюнком. Виправте, будь ласка.',
+       true, 7),
+      ('emilia@mataink.local', 'moderation',
+       'Епізод 23 «Кордон» коміксу «Ascend of Titanblade» схвалено й опубліковано', false, 5),
+      ('emilia@mataink.local', 'moderation',
+       'Епізод 24 «Повернення» коміксу «Ascend of Titanblade» схвалено й опубліковано', false, 2)
+    ) AS s(email, type, message, is_read, days_ago) ON lower(u.email) = s.email
+   -- Looked at once for the whole statement, so all samples of a user are added together or not at all.
+   WHERE NOT EXISTS (SELECT 1 FROM notification n WHERE n.user_id = u.id)`
 
 const db = new pg.Client({ connectionString })
 try {
@@ -29,6 +51,8 @@ try {
     await db.query(readFileSync(SEED_FILE, 'utf8'))
     console.log('Demo data loaded')
   }
+  const samples = await db.query(SAMPLE_NOTIFICATIONS)
+  console.log(`Sample notifications added: ${samples.rowCount}`)
 } catch (error) {
   console.error(`seed:demo failed: ${error.name}: ${error.message}`)
   process.exitCode = 1

@@ -1,11 +1,11 @@
 // Shared page header (screen 4.1 for a guest; 4.7 for a reader; 4.11 and 4.18 for a moderator).
-// «Монети» and the balance open the top-up window; the bell has no behaviour yet.
+// «Монети» and the balance open the top-up window; the bell shows the unread counter to every signed-in user.
 import { Link } from 'react-router'
 import { useAuth } from '../features/auth/useAuth.ts'
 import { useOpenTopUp } from '../features/finance/topUpContext.ts'
 import { MODERATION_HOME } from '../features/moderation/moderation.ts'
-import { BellIcon } from './icons.tsx'
 import { HeaderSearch } from './HeaderSearch.tsx'
+import { NotificationBell } from './notifications/NotificationBell.tsx'
 import { UserMenu } from './UserMenu.tsx'
 import styles from './Header.module.css'
 
@@ -59,9 +59,7 @@ function UserActions() {
           Модерація
         </Link>
       )}
-      <button type="button" className={styles.bell} aria-label="Сповіщення">
-        <BellIcon />
-      </button>
+      <NotificationBell />
       <UserMenu user={auth.user} onLogout={auth.logout} />
     </>
   )

@@ -57,8 +57,7 @@
   gap: 20px;
 }
 
-.coins,
-.bell {
+.coins {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -149,6 +148,8 @@
   }
 
   .actions {
+    /* The notification menu is placed against this box. */
+    position: relative;
     flex-wrap: wrap;
     gap: 12px;
     margin-left: auto;

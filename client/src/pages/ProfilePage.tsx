@@ -18,14 +18,25 @@ import { useAuth } from '../features/auth/useAuth.ts'
 import { AUTHOR_HOME } from '../features/author/paths.ts'
 import { useOpenTopUp } from '../features/finance/topUpContext.ts'
 import { MODERATION_HOME } from '../features/moderation/moderation.ts'
+import { badgeText, bellLabel } from '../features/notifications/notifications.ts'
+import { useNotifications } from '../features/notifications/notificationsContext.ts'
+import { NOTIFICATIONS_HOME } from '../features/notifications/paths.ts'
 import { PROFILE_SETTINGS } from '../features/profile/paths.ts'
 import { memberSinceLabel, profileView } from '../features/profile/profileView.ts'
 import { useProfileActions } from '../features/profile/useProfileActions.ts'
 import styles from './ProfilePage.module.css'
 
-function RowLink({ to, icon, children }: { to: string; icon: ReactNode; children: ReactNode }) {
+interface RowLinkProps {
+  to: string
+  icon: ReactNode
+  children: ReactNode
+  /** Replaces the visible text for screen readers. */
+  label?: string
+}
+
+function RowLink({ to, icon, children, label }: RowLinkProps) {
   return (
-    <Link to={to} className={styles.row}>
+    <Link to={to} className={styles.row} aria-label={label}>
       {icon}
       <span className={styles.rowLabel}>{children}</span>
       <ChevronRightIcon />
@@ -49,6 +60,8 @@ function Profile({ user }: { user: UserDto }) {
   const openTopUp = useOpenTopUp()
   const { becomeAuthor, logout, loggingOut, logoutFailed } = useProfileActions()
   const [becoming, setBecoming] = useState(false)
+  const { unreadCount } = useNotifications()
+  const unread = badgeText(unreadCount)
 
   return (
     <main className={styles.page}>
@@ -98,7 +111,14 @@ function Profile({ user }: { user: UserDto }) {
                 Історія транзакцій
               </RowLink>
             )}
-            <RowLater icon={<BellIcon />}>Сповіщення</RowLater>
+            <RowLink to={NOTIFICATIONS_HOME} icon={<BellIcon />} label={bellLabel(unreadCount)}>
+              Сповіщення
+              {unread && (
+                <span className={styles.count} aria-hidden="true">
+                  {unread}
+                </span>
+              )}
+            </RowLink>
             {view.authorCabinet && (
               <RowLink to={AUTHOR_HOME} icon={<GridIcon />}>
                 Кабінет автора

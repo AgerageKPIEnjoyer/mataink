@@ -186,6 +186,19 @@ a.row:hover {
   flex: 1;
 }
 
+.count {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 8px;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+  color: #fff;
+  background: var(--color-danger);
+  border-radius: 999px;
+}
+
 .rowLater {
   color: var(--color-placeholder);
 }

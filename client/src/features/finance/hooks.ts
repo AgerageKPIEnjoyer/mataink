@@ -4,6 +4,7 @@ import * as financeApi from '../../api/financeApi.ts'
 import { completeSandboxPayment } from '../../api/sandboxPaymentApi.ts'
 import { useAuth } from '../auth/useAuth.ts'
 import { useSessionKey } from '../auth/useSessionKey.ts'
+import { useNotifications } from '../notifications/notificationsContext.ts'
 import { useResource } from '../useResource.ts'
 import { purchaseFailure } from './errors.ts'
 import { IDLE, runTopUp } from './topUpFlow.ts'
@@ -19,6 +20,7 @@ export function useTransactions(page: number) {
 /** One top-up window: starts payments, follows them and keeps the balance in the header current. */
 export function useTopUp() {
   const { refreshUser } = useAuth()
+  const { refresh: refreshNotifications } = useNotifications()
   const [state, setState] = useState<TopUpState>(IDLE)
   const running = useRef<AbortController | null>(null)
 
@@ -46,6 +48,7 @@ export function useTopUp() {
       running.current = null
       // Also after the window was closed while waiting: the payment may have gone through.
       refreshUser().catch(() => undefined)
+      refreshNotifications()
     }
   }
 
@@ -61,6 +64,7 @@ export interface PurchaseTarget {
 /** The confirmation of one purchase. `onDone` runs when the episode has to be loaded again. */
 export function usePurchase(target: PurchaseTarget, onDone: () => void) {
   const { setBalance, refreshUser } = useAuth()
+  const { refresh: refreshNotifications } = useNotifications()
   const [changedPrice, setChangedPrice] = useState<number | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [blocked, setBlocked] = useState(false)
@@ -76,6 +80,7 @@ export function usePurchase(target: PurchaseTarget, onDone: () => void) {
     try {
       const result = await financeApi.purchaseEpisode(target.comicId, target.number, price)
       setBalance(result.balance)
+      refreshNotifications()
       onDone()
     } catch (error) {
       const failure = purchaseFailure(error)

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { AuthorEpisodeDetail } from '@mataink/shared'
 import { createEpisode, patchEpisode, submitEpisode } from '../../api/authorApi.ts'
 import { ApiError } from '../../api/http.ts'
+import { useNotifications } from '../notifications/notificationsContext.ts'
 import { emptyEpisode, isoToLocal, validateEpisode } from './episodeForm.ts'
 import type { EpisodeErrors, EpisodeValues } from './episodeForm.ts'
 import { messageOf } from './hooks.ts'
@@ -32,6 +33,7 @@ export function useEpisodeForm(comicId: number, episode: AuthorEpisodeDetail | n
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState<'saving' | 'submitting' | null>(null)
   const [saved, setSaved] = useState(false)
+  const { refresh: refreshNotifications } = useNotifications()
 
   const edit = (change: Partial<EpisodeValues>) => {
     setValues((current) => ({ ...current, ...change }))
@@ -91,6 +93,7 @@ export function useEpisodeForm(comicId: number, episode: AuthorEpisodeDetail | n
         const id = await save()
         if (id === null) return false
         await submitEpisode(id)
+        refreshNotifications()
         return true
       } catch (error) {
         setFormError(messageOf(error))

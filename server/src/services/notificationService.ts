@@ -1,7 +1,9 @@
-// In-app notifications (ТЗ 4.1.4-17, 4.1.5): results of payments and moderation verdicts. E-mail delivery comes later.
-import { pluralize } from '@mataink/shared'
-import type { ModerationVerdict } from '@mataink/shared'
+// In-app notifications (ТЗ 4.1.4-17, 4.1.5): results of payments and moderation verdicts, and reading them back.
+// E-mail delivery comes later.
+import { NOTIFICATIONS_PAGE_SIZE, pluralize } from '@mataink/shared'
+import type { ModerationVerdict, NotificationListResponse, UnreadCountResponse } from '@mataink/shared'
 import type { Queryable } from '../db/transaction.js'
+import { notFoundError } from '../errors.js'
 import type { UserRepository } from '../repositories/userRepository.js'
 
 const coinsPhrase = (coins: number): string => `${coins} ${pluralize(coins, 'монету', 'монети', 'монет')}`
@@ -36,7 +38,41 @@ export function moderationVerdictMessage(notice: VerdictNotice): string {
 }
 
 export function createNotificationService({ users }: { users: UserRepository }) {
+  const unreadOf = async (userId: number): Promise<UnreadCountResponse> => ({
+    unreadCount: await users.countUnreadNotifications(userId),
+  })
+
   return {
+    async list(userId: number, page: number): Promise<NotificationListResponse> {
+      const [counts, rows] = await Promise.all([
+        users.countNotifications(userId),
+        users.listNotifications(userId, NOTIFICATIONS_PAGE_SIZE, (page - 1) * NOTIFICATIONS_PAGE_SIZE),
+      ])
+      return {
+        items: rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
+        page,
+        pageSize: NOTIFICATIONS_PAGE_SIZE,
+        total: counts.total,
+        totalPages: Math.ceil(counts.total / NOTIFICATIONS_PAGE_SIZE),
+        unreadCount: counts.unread,
+      }
+    },
+
+    unreadCount: unreadOf,
+
+    /** Another user's notification is answered like a missing one. */
+    async markRead(userId: number, notificationId: number): Promise<UnreadCountResponse> {
+      if (!(await users.markNotificationRead(userId, notificationId))) {
+        throw notFoundError()
+      }
+      return unreadOf(userId)
+    },
+
+    async markAllRead(userId: number): Promise<UnreadCountResponse> {
+      await users.markAllNotificationsRead(userId)
+      return unreadOf(userId)
+    },
+
     moderationVerdict(userId: number, notice: VerdictNotice, tx: Queryable): Promise<void> {
       return users.insertNotification(userId, 'moderation', moderationVerdictMessage(notice), tx)
     },
