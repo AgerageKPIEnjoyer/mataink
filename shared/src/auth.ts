@@ -126,6 +126,7 @@ export const API_ERROR_CODES = [
   'UNSUPPORTED_FILE',
   'INVALID_FILE',
   'PAGE_LIMIT',
+  'NOT_ON_MODERATION',
 ] as const
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
 

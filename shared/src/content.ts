@@ -36,6 +36,7 @@ export const CONTENT_MESSAGES = {
   publishAtPast: 'Дата публікації не може бути в минулому',
   commentRequired: 'Коментар обов’язковий для повернення та відхилення',
   commentTooLong: 'Коментар занадто довгий (не більше 2000 символів)',
+  commentChars: 'Коментар не може містити керівних символів',
 } as const
 
 // Letters of the Ukrainian alphabet only (no Russian ё ъ ы э) and of the English one.
@@ -128,11 +129,15 @@ export const comicFieldsSchema = z.object({
 export type ComicFields = z.output<typeof comicFieldsSchema>
 export type ComicFieldsInput = z.input<typeof comicFieldsSchema>
 
+// Every control character except the line break and the tab. A NUL, for one, cannot be stored by PostgreSQL at all.
+const FORBIDDEN_IN_COMMENT = /[^\P{Cc}\n\t]/u
+
 /** Comment of a verdict. Required for «повернути» and «відхилити» (checked together with the action). */
 export const moderationCommentSchema = z
   .string({ error: CONTENT_MESSAGES.commentTooLong })
   .transform((value) => normalizeText(value).trim())
   .refine((value) => characterCount(value) <= MODERATION_COMMENT_MAX_LENGTH, { error: CONTENT_MESSAGES.commentTooLong })
+  .refine((value) => !FORBIDDEN_IN_COMMENT.test(value), { error: CONTENT_MESSAGES.commentChars })
 
 /**
  * The profile stores social links as free text. Only valid http(s) addresses are passed on, separated by
