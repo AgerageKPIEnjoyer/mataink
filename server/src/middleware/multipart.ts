@@ -64,7 +64,8 @@ export function readMultipart(req: Request, spec: MultipartSpec): Promise<Parsed
         // busboy reports this limit when the count REACHES it, so one more than the parts we expect.
         parts: spec.fields.length + 2,
         fieldSize: FIELD_MAX_BYTES,
-        fileSize: spec.file.maxBytes,
+        // Reported on reaching it as well, and a file of exactly maxBytes is allowed.
+        fileSize: spec.file.maxBytes + 1,
       },
     })
   } catch {
