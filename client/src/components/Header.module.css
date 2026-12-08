@@ -115,7 +115,8 @@
 }
 
 .loginButton,
-.registerButton {
+.registerButton,
+.navLink {
   display: inline-flex;
   align-items: center;
   height: 36px;
@@ -127,7 +128,8 @@
   white-space: nowrap;
 }
 
-.loginButton {
+.loginButton,
+.navLink {
   color: var(--color-ink);
 }
 

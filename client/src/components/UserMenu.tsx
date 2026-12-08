@@ -4,6 +4,7 @@ import type { UserDto } from '@mataink/shared'
 import { activateAuthor } from '../api/authorApi.ts'
 import { useAuth } from '../features/auth/useAuth.ts'
 import { AUTHOR_HOME } from '../features/author/paths.ts'
+import { MODERATION_HOME } from '../features/moderation/moderation.ts'
 import { ConfirmModal } from './author/ConfirmModal.tsx'
 import { ChevronDownIcon } from './icons.tsx'
 import styles from './UserMenu.module.css'
@@ -94,6 +95,11 @@ export function UserMenu({ user, onLogout }: UserMenuProps) {
           {user.role === 'reader' && (
             <Link to="/transactions" className={styles.item} onClick={() => setOpen(false)}>
               Історія операцій
+            </Link>
+          )}
+          {user.role === 'moderator' && (
+            <Link to={MODERATION_HOME} className={styles.item} onClick={() => setOpen(false)}>
+              Модерація
             </Link>
           )}
           {user.role === 'reader' &&

@@ -3,6 +3,7 @@
 import { Link } from 'react-router'
 import { useAuth } from '../features/auth/useAuth.ts'
 import { useOpenTopUp } from '../features/finance/topUpContext.ts'
+import { MODERATION_HOME } from '../features/moderation/moderation.ts'
 import { BellIcon } from './icons.tsx'
 import { HeaderSearch } from './HeaderSearch.tsx'
 import { UserMenu } from './UserMenu.tsx'
@@ -52,6 +53,11 @@ function UserActions() {
             +
           </span>
         </button>
+      )}
+      {auth.user.role === 'moderator' && (
+        <Link to={MODERATION_HOME} className={styles.navLink}>
+          Модерація
+        </Link>
       )}
       <button type="button" className={styles.bell} aria-label="Сповіщення">
         <BellIcon />
