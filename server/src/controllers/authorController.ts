@@ -1,14 +1,17 @@
-// Author cabinet endpoints (ТЗ 4.1.2-11, 4.1.3-10 .. 4.1.3-15). Mounted under /api/author.
+// Author cabinet endpoints (ТЗ 4.1.2-11 .. 4.1.2-13, 4.1.3-10 .. 4.1.3-15, 4.1.4-09, 4.1.4-10). Mounted under
+// /api/author.
 // Every route needs a reader with an author profile; the one exception is the activation itself.
 import { tmpdir } from 'node:os'
 import { Router } from 'express'
 import type { Request, RequestHandler, Response } from 'express'
 import {
   ARCHIVE_MAX_BYTES,
+  authorProfileSchema,
   comicFieldsSchema,
   COVER_MAX_BYTES,
   episodeFieldsSchema,
   episodePatchSchema,
+  financeQuerySchema,
   MEDIA_MESSAGES,
   PAGE_MAX_BYTES,
   PREVIEW_MAX_BYTES,
@@ -21,6 +24,7 @@ import type { createRateLimiters } from '../middleware/rateLimit.js'
 import type { CatalogService } from '../services/catalogService.js'
 import type { ModerationService } from '../services/moderationService.js'
 import type { SecurityService } from '../services/securityService.js'
+import type { TransactionService } from '../services/transactionService.js'
 import { parseInput } from '../validation/parse.js'
 import { parseId } from './params.js'
 
@@ -28,6 +32,7 @@ export interface AuthorControllerDependencies {
   security: SecurityService
   catalog: CatalogService
   moderation: ModerationService
+  transactions: TransactionService
   requireAuth: RequestHandler
   requireAuthor: RequestHandler
   rateLimiters: ReturnType<typeof createRateLimiters>
@@ -57,6 +62,7 @@ export function createAuthorController({
   security,
   catalog,
   moderation,
+  transactions,
   requireAuth,
   requireAuthor,
   rateLimiters,
@@ -117,6 +123,26 @@ export function createAuthorController({
 
   // Everything below needs an author profile.
   router.use(requireAuth, requireRole('reader'), requireAuthor)
+
+  // --- Statistics, sales and the public profile --------------------------------------------------------------
+
+  router.get('/stats', rateLimiters.read, async (req, res) => {
+    res.json(await catalog.authorStats(userOf(req).userId))
+  })
+
+  router.get('/finance', rateLimiters.read, async (req, res) => {
+    const query = parseInput(financeQuerySchema, req.query)
+    res.json(await transactions.authorFinance(userOf(req).userId, query))
+  })
+
+  router.get('/profile', rateLimiters.read, async (req, res) => {
+    res.json(await security.getAuthorProfile(userOf(req).userId))
+  })
+
+  router.patch('/profile', rateLimiters.write, async (req, res) => {
+    const changes = parseInput(authorProfileSchema, req.body)
+    res.json(await security.updateAuthorProfile(userOf(req).userId, changes))
+  })
 
   // --- Projects ----------------------------------------------------------------------------------------------
 

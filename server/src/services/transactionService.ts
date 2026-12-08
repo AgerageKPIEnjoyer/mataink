@@ -1,9 +1,12 @@
-// Money (ТЗ 4.1.4): coin top-up through the payment gateway, episode purchase and the history of operations.
+// Money (ТЗ 4.1.4): coin top-up through the payment gateway, episode purchase, the history of operations and the
+// sales report of an author.
 // Logs of this service carry only user ids, transaction ids, gateway payment ids and coin amounts.
 import type { IncomingHttpHeaders } from 'node:http'
-import { TRANSACTIONS_PAGE_SIZE } from '@mataink/shared'
+import { CABINET_MESSAGES, REPORT_DEFAULT_DAYS, REPORT_TIME_ZONE, TRANSACTIONS_PAGE_SIZE } from '@mataink/shared'
 import type {
+  AuthorFinanceResponse,
   CoinPackagesResponse,
+  FinanceQuery,
   PaymentEvent,
   PaymentOutcome,
   PaymentStatusResponse,
@@ -61,6 +64,25 @@ const toTransactionDto = (row: TransactionRow): TransactionDto => ({
   episode: row.episodeNumber === null ? null : { number: row.episodeNumber, title: row.episodeTitle ?? '' },
   comic: row.comicId === null ? null : { id: row.comicId, title: row.comicTitle ?? '' },
 })
+
+const kyivDay = new Intl.DateTimeFormat('en-CA', {
+  timeZone: REPORT_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
+/** The days of the report. Without `to` it ends today; without `from` it covers the last 30 days up to its end. */
+export function reportPeriod({ from, to }: FinanceQuery, now: Date = new Date()): { from: string; to: string } {
+  const end = to ?? kyivDay.format(now)
+  const start = new Date(`${end}T00:00:00Z`)
+  start.setUTCDate(start.getUTCDate() - (REPORT_DEFAULT_DAYS - 1))
+  const period = { from: from ?? start.toISOString().slice(0, 10), to: end }
+  if (period.from > period.to) {
+    throw validationError({ from: CABINET_MESSAGES.periodOrder })
+  }
+  return period
+}
 
 export function createTransactionService(deps: TransactionServiceDependencies) {
   const { finance, comics, notifications, gateway, sandbox, runInTransaction, logger } = deps
@@ -247,6 +269,23 @@ export function createTransactionService(deps: TransactionServiceDependencies) {
         logger.info('purchase_completed', { userId, transactionId: outcome.transactionId, coins: outcome.price })
       }
       return { purchased: true, alreadyPurchased: outcome.kind === 'already', balance: outcome.balance }
+    },
+
+    /** What an author has earned, and the sales of the period by work and episode. */
+    async authorFinance(authorId: number, query: FinanceQuery): Promise<AuthorFinanceResponse> {
+      const { from, to } = reportPeriod(query)
+      const [balance, rows] = await Promise.all([
+        finance.earnedCoins(authorId),
+        finance.salesOfAuthor(authorId, from, to, REPORT_TIME_ZONE),
+      ])
+      return {
+        balance,
+        from,
+        to,
+        rows,
+        totalSales: rows.reduce((total, row) => total + row.sales, 0),
+        totalCoins: rows.reduce((total, row) => total + row.coins, 0),
+      }
     },
 
     async listTransactions(userId: number, page: number): Promise<TransactionListResponse> {

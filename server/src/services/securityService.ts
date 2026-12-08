@@ -1,12 +1,20 @@
-// Registration, login and sessions (ТЗ 4.1.2, 4.2.2).
+// Registration, login, sessions and the author profile (ТЗ 4.1.2, 4.2.2).
 import { randomUUID } from 'node:crypto'
 import bcrypt from 'bcrypt'
 import pg from 'pg'
-import { isPasswordWithinMaxLength } from '@mataink/shared'
-import type { ActivateAuthorResponse, AuthResponse, UserDto, UserRole } from '@mataink/shared'
+import { isPasswordWithinMaxLength, parseSocialLinks } from '@mataink/shared'
+import type {
+  ActivateAuthorResponse,
+  AuthorProfileChanges,
+  AuthResponse,
+  OwnProfileDto,
+  UserDto,
+  UserRole,
+} from '@mataink/shared'
 import type { TransactionRunner } from '../db/transaction.js'
 import {
   emailTakenError,
+  authorRequiredError,
   forbiddenError,
   invalidCredentialsError,
   loginLockedError,
@@ -15,7 +23,7 @@ import {
 } from '../errors.js'
 import type { Logger } from '../logger.js'
 import { FOREIGN_KEY_VIOLATION } from '../repositories/userRepository.js'
-import type { UserRecord, UserRepository } from '../repositories/userRepository.js'
+import type { AuthorProfileRow, UserRecord, UserRepository } from '../repositories/userRepository.js'
 import { createLoginAttemptTracker } from './loginAttemptTracker.js'
 import { nicknameCandidates } from './nickname.js'
 import { generateRefreshToken, hashRefreshToken } from './tokens.js'
@@ -55,6 +63,13 @@ const toUserDto = (user: UserRecord): UserDto => ({
   balance: user.balance,
   isAuthor: user.isAuthor,
 })
+
+function toOwnProfile(profile: AuthorProfileRow | null): OwnProfileDto {
+  if (!profile) {
+    throw authorRequiredError()
+  }
+  return { bio: profile.bio ?? '', socialLinks: parseSocialLinks(profile.socialLinks) }
+}
 
 export function createSecurityService(deps: SecurityServiceDependencies) {
   const { users, runInTransaction, accessTokens, refreshTokenTtlSeconds, logger } = deps
@@ -219,6 +234,19 @@ export function createSecurityService(deps: SecurityServiceDependencies) {
 
     isAuthor(userId: number): Promise<boolean> {
       return users.isAuthor(userId)
+    },
+
+    async getAuthorProfile(userId: number): Promise<OwnProfileDto> {
+      return toOwnProfile(await users.findAuthorProfile(userId))
+    },
+
+    /** What readers see under «Про автора». It is not moderated and shows at once. */
+    async updateAuthorProfile(userId: number, { bio, socialLinks }: AuthorProfileChanges): Promise<OwnProfileDto> {
+      const updated = await users.updateAuthorProfile(userId, {
+        bio: bio === undefined ? undefined : bio || null,
+        socialLinks: socialLinks === undefined ? undefined : socialLinks.join('\n') || null,
+      })
+      return toOwnProfile(updated)
     },
 
     async getCurrentUser(userId: number): Promise<UserDto> {

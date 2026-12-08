@@ -127,6 +127,7 @@ export function createApp({
       security,
       catalog,
       moderation,
+      transactions,
       requireAuth,
       requireAuthor: requireAuthor((userId) => security.isAuthor(userId)),
       rateLimiters,

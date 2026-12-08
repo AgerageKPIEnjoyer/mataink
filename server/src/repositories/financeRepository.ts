@@ -1,6 +1,6 @@
-// All SQL for money: coin packages, balances, financial transactions, purchased access and author earnings.
+// All SQL for money: coin packages, balances, financial transactions, purchased access, author earnings and sales.
 // Methods that are part of a larger operation take the client of its transaction as the last argument.
-import type { TransactionStatus, TransactionType } from '@mataink/shared'
+import type { SalesRowDto, TransactionStatus, TransactionType } from '@mataink/shared'
 import type { Queryable } from '../db/transaction.js'
 
 export interface CoinPackageRow {
@@ -156,6 +156,35 @@ export function createFinanceRepository(db: Queryable) {
 
     async creditAuthor(authorId: number, coins: number, tx: Queryable): Promise<void> {
       await tx.query('UPDATE author_profile SET earned_coins = earned_coins + $2 WHERE user_id = $1', [authorId, coins])
+    },
+
+    async earnedCoins(authorId: number): Promise<number> {
+      const result = await db.query<{ earned: number }>(
+        'SELECT earned_coins AS earned FROM author_profile WHERE user_id = $1',
+        [authorId],
+      )
+      return result.rows[0]?.earned ?? 0
+    },
+
+    /**
+     * Completed purchases of the author's episodes, hidden ones too, from the start of the day `from` to the end of
+     * the day `to` by the clock of `timeZone`.
+     */
+    async salesOfAuthor(authorId: number, from: string, to: string, timeZone: string): Promise<SalesRowDto[]> {
+      const result = await db.query<SalesRowDto>(
+        `SELECT c.id AS "comicId", c.title AS "comicTitle", e.id AS "episodeId", e.number AS "episodeNumber",
+                e.title AS "episodeTitle", count(*)::int AS sales, (-sum(t.coins))::int AS coins
+           FROM fin_transaction t
+           JOIN episode e ON e.id = t.episode_id
+           JOIN comic c ON c.id = e.comic_id
+          WHERE c.owner_id = $1 AND t.type = 'purchase' AND t.status = 'completed'
+            AND t.created_at >= ($2::date)::timestamp AT TIME ZONE $4
+            AND t.created_at < ($3::date + 1)::timestamp AT TIME ZONE $4
+          GROUP BY c.id, e.id
+          ORDER BY c.title, c.id, e.number`,
+        [authorId, from, to, timeZone],
+      )
+      return result.rows
     },
 
     /** One page of the user's own operations, newest first. */

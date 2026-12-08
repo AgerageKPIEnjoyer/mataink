@@ -164,6 +164,22 @@ export function createAuthoringQueries(db: Queryable) {
     },
 
     /** Comics of the author that are not hidden, newest first. */
+    /** Over every work of the author, hidden ones included (ТЗ 4.1.2-13). A reader with two of them counts once. */
+    async authorStats(ownerId: number): Promise<{ libraryUsers: number; totalViews: number }> {
+      const result = await db.query<{ libraryUsers: number; totalViews: number }>(
+        `SELECT (SELECT count(DISTINCT rc.user_id)::int
+                   FROM reader_comic rc
+                   JOIN comic c ON c.id = rc.comic_id
+                  WHERE c.owner_id = $1 AND rc.in_library) AS "libraryUsers",
+                (SELECT coalesce(sum(e.views_count), 0)::float8
+                   FROM episode e
+                   JOIN comic c ON c.id = e.comic_id
+                  WHERE c.owner_id = $1) AS "totalViews"`,
+        [ownerId],
+      )
+      return result.rows[0]!
+    },
+
     async listOwnComics(ownerId: number): Promise<OwnComicRow[]> {
       const result = await db.query<OwnComicRow>(
         `SELECT c.id, c.title, c.status, c.cover_url AS "coverKey",

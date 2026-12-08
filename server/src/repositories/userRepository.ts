@@ -1,4 +1,4 @@
-// All SQL for users, their refresh tokens, notifications and the presence of an author profile.
+// All SQL for users, their refresh tokens, notifications and author profiles.
 import pg from 'pg'
 import type { UserRole } from '@mataink/shared'
 import type { Queryable } from '../db/transaction.js'
@@ -17,6 +17,11 @@ export interface UserRecord {
   avatarUrl: string | null
   balance: number
   isAuthor: boolean
+}
+
+export interface AuthorProfileRow {
+  bio: string | null
+  socialLinks: string | null
 }
 
 export type NotificationType = 'moderation' | 'new_episode' | 'payment'
@@ -166,6 +171,33 @@ export function createUserRepository(db: Queryable) {
         [userId],
       )
       return result.rows[0]!.found
+    },
+
+    async findAuthorProfile(userId: number): Promise<AuthorProfileRow | null> {
+      const result = await db.query<AuthorProfileRow>(
+        'SELECT bio, social_links AS "socialLinks" FROM author_profile WHERE user_id = $1',
+        [userId],
+      )
+      return result.rows[0] ?? null
+    },
+
+    /** An undefined value leaves the column as it is; null empties it. */
+    async updateAuthorProfile(userId: number, changes: Partial<AuthorProfileRow>): Promise<AuthorProfileRow | null> {
+      const result = await db.query<AuthorProfileRow>(
+        `UPDATE author_profile
+            SET bio = CASE WHEN $2::boolean THEN $3::text ELSE bio END,
+                social_links = CASE WHEN $4::boolean THEN $5::text ELSE social_links END
+          WHERE user_id = $1
+         RETURNING bio, social_links AS "socialLinks"`,
+        [
+          userId,
+          changes.bio !== undefined,
+          changes.bio ?? null,
+          changes.socialLinks !== undefined,
+          changes.socialLinks ?? null,
+        ],
+      )
+      return result.rows[0] ?? null
     },
 
     async insertNotification(userId: number, type: NotificationType, message: string, tx: Queryable = db): Promise<void> {

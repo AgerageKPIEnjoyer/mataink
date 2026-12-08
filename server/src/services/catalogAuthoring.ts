@@ -10,6 +10,7 @@ import type {
   AuthorComicDetail,
   AuthorComicItem,
   AuthorComicsResponse,
+  AuthorStatsResponse,
   AuthorEpisodeDetail,
   AuthorEpisodeItem,
   ComicFields,
@@ -131,6 +132,10 @@ export function createCatalogAuthoring({ comics, storage, runInTransaction, logg
 
   return {
     // --- Projects --------------------------------------------------------------------------------------------
+
+    authorStats(ownerId: number): Promise<AuthorStatsResponse> {
+      return comics.authorStats(ownerId)
+    },
 
     async listMine(ownerId: number): Promise<AuthorComicsResponse> {
       const [comicRows, episodeRows] = await Promise.all([comics.listOwnComics(ownerId), comics.listOwnEpisodes(ownerId)])
