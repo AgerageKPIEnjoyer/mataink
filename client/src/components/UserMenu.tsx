@@ -44,7 +44,7 @@ export function UserMenu({ user, onLogout }: UserMenuProps) {
     }
   }, [open])
 
-  /** «Стати автором»: instant and final (ТЗ 4.1.2-10). The profile exists once the answer arrives. */
+  /** «Стати автором»: instant and final (ТЗ 4.1.2-11). The profile exists once the answer arrives. */
   async function becomeAuthor() {
     await activateAuthor()
     await refreshUser()
