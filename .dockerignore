@@ -1,0 +1,14 @@
+# Build context of server/Dockerfile and client/Dockerfile: only shared/, server/, client/ and the manifests are needed.
+.git
+.vscode
+**/node_modules
+**/dist
+**/.env*
+**/logs
+**/*.log
+**/*.tsbuildinfo
+**/*.dump
+dev-assets
+docs
+db
+scripts
