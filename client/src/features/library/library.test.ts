@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { libraryButtonKind, pageToFallBackTo } from './library.ts'
+import { libraryButtonKind, libraryTab, pageToFallBackTo } from './library.ts'
 
 describe('the library button', () => {
   it('adds or removes for a reader, according to the state', () => {
@@ -14,6 +14,14 @@ describe('the library button', () => {
   it('is not shown to a moderator, nor for a comic that cannot be added', () => {
     expect(libraryButtonKind('not_added', 'moderator')).toBe('hidden')
     expect(libraryButtonKind('unavailable', 'reader')).toBe('hidden')
+  })
+})
+
+describe('the tab of the address', () => {
+  it('is the purchases only when it says so', () => {
+    expect(libraryTab(new URLSearchParams('tab=purchases&page=2'))).toBe('purchases')
+    expect(libraryTab(new URLSearchParams(''))).toBe('saved')
+    expect(libraryTab(new URLSearchParams('tab=history'))).toBe('saved')
   })
 })
 

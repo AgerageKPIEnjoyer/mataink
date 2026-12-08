@@ -1,4 +1,4 @@
-// All SQL for the reader's library (reader_comic.in_library). Part of the comic repository.
+// All SQL for the reader's library (reader_comic.in_library and the bought episodes). Part of the comic repository.
 //
 // A row of reader_comic also holds the reader's rating, so leaving the library never deletes it.
 import type { Queryable } from '../db/transaction.js'
@@ -6,9 +6,27 @@ import type { Queryable } from '../db/transaction.js'
 export interface LibraryRules {
   /** The visibility rule of the catalog, for a table alias "c". Contains no user input. */
   comicIsPublic: string
+  /** Approved, and its publication time has come; for a table alias. Contains no user input. */
+  released: (episode: string) => string
 }
 
-export function createLibraryQueries(db: Queryable, { comicIsPublic }: LibraryRules) {
+export interface PurchaseRow {
+  comicId: number
+  comicTitle: string
+  number: number
+  title: string
+  previewKey: string | null
+  purchasedAt: Date
+}
+
+export function createLibraryQueries(db: Queryable, { comicIsPublic, released }: LibraryRules) {
+  // What a reader bought and may still read. Hidden comics and episodes stay: buyers keep access (ТЗ 4.1.3-15).
+  const bought = `
+    FROM reader_episode rp
+    JOIN episode e ON e.id = rp.episode_id
+    JOIN comic c ON c.id = e.comic_id
+   WHERE rp.user_id = $1 AND rp.purchased_at IS NOT NULL AND c.status = 'published' AND ${released('e')}`
+
   return {
     /** False when there is no such public comic. Adding again keeps the time of the first addition. */
     async addToLibrary(userId: number, comicId: number): Promise<boolean> {
@@ -60,6 +78,28 @@ export function createLibraryQueries(db: Queryable, { comicIsPublic }: LibraryRu
         [userId, limit, offset],
       )
       return { ids: result.rows.map((row) => row.id), total: result.rows[0]?.total ?? null }
+    },
+
+    /** One page of the bought episodes, the latest purchase first, with the total (null if the page is empty). */
+    async findPurchasePage(
+      userId: number,
+      limit: number,
+      offset: number,
+    ): Promise<{ rows: PurchaseRow[]; total: number | null }> {
+      const result = await db.query<PurchaseRow & { total: number }>(
+        `SELECT c.id AS "comicId", c.title AS "comicTitle", e.number, e.title, e.preview_url AS "previewKey",
+                rp.purchased_at AS "purchasedAt", count(*) OVER()::int AS total
+           ${bought}
+          ORDER BY rp.purchased_at DESC, e.id DESC
+          LIMIT $2 OFFSET $3`,
+        [userId, limit, offset],
+      )
+      return { rows: result.rows, total: result.rows[0]?.total ?? null }
+    },
+
+    async countPurchases(userId: number): Promise<number> {
+      const result = await db.query<{ total: number }>(`SELECT count(*)::int AS total ${bought}`, [userId])
+      return result.rows[0]?.total ?? 0
     },
 
     /** Used when a page past the end is requested, so that the total is still correct. */

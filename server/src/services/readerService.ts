@@ -6,6 +6,7 @@ import type {
   EpisodeReadResponse,
   LibraryStateResponse,
   LockReason,
+  PurchaseListResponse,
   ViewResponse,
 } from '@mataink/shared'
 import { notFoundError } from '../errors.js'
@@ -106,6 +107,27 @@ export function createReaderService({ comics, storage }: ReaderServiceDependenci
         total,
         totalPages: Math.ceil(total / LIBRARY_PAGE_SIZE),
       }
+    },
+
+    /** Every episode the reader bought, hidden ones included. */
+    async listPurchases(userId: number, page: number): Promise<PurchaseListResponse> {
+      const { rows, total: pageTotal } = await comics.findPurchasePage(
+        userId,
+        LIBRARY_PAGE_SIZE,
+        (page - 1) * LIBRARY_PAGE_SIZE,
+      )
+      const total = pageTotal ?? (page > 1 ? await comics.countPurchases(userId) : 0)
+      const items = await Promise.all(
+        rows.map(async (row) => ({
+          comicId: row.comicId,
+          comicTitle: row.comicTitle,
+          number: row.number,
+          title: row.title,
+          previewUrl: await storage.resolveMediaUrl(row.previewKey),
+          purchasedAt: row.purchasedAt.toISOString(),
+        })),
+      )
+      return { items, page, pageSize: LIBRARY_PAGE_SIZE, total, totalPages: Math.ceil(total / LIBRARY_PAGE_SIZE) }
     },
 
     /** Only a published comic that is not hidden can be added; anything else is the same 404. */

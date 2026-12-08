@@ -11,6 +11,12 @@ export function libraryButtonKind(state: LibraryState, role: UserRole | null): L
   return state === 'added' ? 'remove' : 'add'
 }
 
+export type LibraryTab = 'saved' | 'purchases'
+
+/** The tab named by the address; anything unknown is the first one. */
+export const libraryTab = (search: URLSearchParams): LibraryTab =>
+  search.get('tab') === 'purchases' ? 'purchases' : 'saved'
+
 /**
  * The page to go to when the shown one has nothing although the library is not empty: the last entry of the page was
  * removed, or the address names a page past the end. Null when the page can stay.

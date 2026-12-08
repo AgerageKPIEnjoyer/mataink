@@ -122,7 +122,7 @@ export function createComicRepository(db: Queryable) {
     // Queue, verdicts and scheduled publication: see comicModeration.ts.
     ...createModerationQueries(db),
     // The reader's library: see comicLibrary.ts.
-    ...createLibraryQueries(db, { comicIsPublic: COMIC_IS_PUBLIC }),
+    ...createLibraryQueries(db, { comicIsPublic: COMIC_IS_PUBLIC, released }),
 
     async listGenres(): Promise<GenreDto[]> {
       const result = await db.query<GenreDto>('SELECT id, name FROM genre ORDER BY id')

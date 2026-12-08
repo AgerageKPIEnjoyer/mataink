@@ -2,6 +2,7 @@
 // The list itself has the shape of the catalog (ComicListResponse).
 import * as z from 'zod'
 import { pageSchema } from './catalog.js'
+import type { PageInfo } from './catalog.js'
 
 export const LIBRARY_PAGE_SIZE = 10
 
@@ -19,4 +20,20 @@ export type LibraryState = 'added' | 'not_added' | 'unavailable'
 /** The answer of adding and of removing: whether the comic is in the library now. */
 export interface LibraryStateResponse {
   inLibrary: boolean
+}
+
+/** An episode the reader bought (ТЗ 4.1.2-09). It stays here, and readable, after the author hides it or its comic. */
+export interface PurchasedEpisodeDto {
+  comicId: number
+  comicTitle: string
+  number: number
+  title: string
+  previewUrl: string | null
+  /** ISO time. */
+  purchasedAt: string
+}
+
+/** The latest purchase first, LIBRARY_PAGE_SIZE per page. */
+export interface PurchaseListResponse extends PageInfo {
+  items: PurchasedEpisodeDto[]
 }

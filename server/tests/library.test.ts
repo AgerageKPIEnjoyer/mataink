@@ -203,6 +203,89 @@ describe('GET /api/library', () => {
   })
 })
 
+describe('GET /api/library/purchases', () => {
+  const purchases = (userId: number, query: Record<string, string> = {}) =>
+    request(app).get('/api/library/purchases').query(query).set('Authorization', fx.bearer(userId))
+
+  const boughtAt = (userId: number, episodeId: number, at: string) =>
+    pool.query(
+      'INSERT INTO reader_episode (user_id, episode_id, purchased_at, price_paid) VALUES ($1, $2, $3, 10)',
+      [userId, episodeId, at],
+    )
+
+  const names = (body: { items: { comicTitle: string; number: number }[] }) =>
+    body.items.map((item) => `${item.comicTitle} ${item.number}`)
+
+  it('lists what the reader bought, the latest purchase first, and is not cached', async () => {
+    const id = await comic('Bought')
+    const first = await fx.createEpisode({ comicId: id, number: 1, title: 'Prologue', price: 10 })
+    const second = await fx.createEpisode({ comicId: id, number: 2, price: 10 })
+    await boughtAt(readerId, second, '2026-03-01T10:00:00Z')
+    await boughtAt(readerId, first, '2026-03-02T10:00:00Z')
+
+    const res = await purchases(readerId)
+
+    expect(res.headers['cache-control']).toBe('no-store')
+    expect(res.body).toMatchObject({ page: 1, pageSize: LIBRARY_PAGE_SIZE, total: 2, totalPages: 1 })
+    expect(res.body.items[0]).toEqual({
+      comicId: id,
+      comicTitle: 'Bought',
+      number: 1,
+      title: 'Prologue',
+      previewUrl: expect.stringContaining('X-Amz-Signature='),
+      purchasedAt: '2026-03-02T10:00:00.000Z',
+    })
+    expect(names(res.body)).toEqual(['Bought 1', 'Bought 2'])
+  })
+
+  it('keeps hidden episodes and hidden comics, which buyers may still read', async () => {
+    const shown = await comic('Shown')
+    const gone = await comic('Gone')
+    const hiddenEpisode = await fx.createEpisode({ comicId: shown, number: 1, price: 10, isHidden: true })
+    const inHiddenComic = await fx.createEpisode({ comicId: gone, number: 1, price: 10 })
+    await boughtAt(readerId, hiddenEpisode, '2026-03-01T10:00:00Z')
+    await boughtAt(readerId, inHiddenComic, '2026-03-02T10:00:00Z')
+    await hide(gone)
+
+    expect(names((await purchases(readerId)).body)).toEqual(['Gone 1', 'Shown 1'])
+    const reading = await request(app).get(`/api/comics/${gone}/episodes/1`).set('Authorization', fx.bearer(readerId))
+    expect(reading.body.locked).toBe(false)
+  })
+
+  it('has no episode that was only opened or liked, and nothing of other readers', async () => {
+    const id = await comic('Free')
+    const free = await fx.createEpisode({ comicId: id, number: 1 })
+    const paid = await fx.createEpisode({ comicId: id, number: 2, price: 10 })
+    await fx.like(readerId, free)
+    await fx.purchase(await fx.createUser(), paid)
+
+    expect((await purchases(readerId)).body).toMatchObject({ items: [], total: 0, totalPages: 0 })
+  })
+
+  it('is paged, keeps the total past the end and refuses a bad page', async () => {
+    const id = await comic('Long')
+    for (let number = 1; number <= LIBRARY_PAGE_SIZE + 1; number += 1) {
+      const episode = await fx.createEpisode({ comicId: id, number, price: 10, pages: 1 })
+      await boughtAt(readerId, episode, `2026-03-01T10:${String(number).padStart(2, '0')}:00Z`)
+    }
+
+    expect(names((await purchases(readerId, { page: '2' })).body)).toEqual(['Long 1'])
+    expect((await purchases(readerId, { page: '5' })).body).toMatchObject({
+      items: [],
+      total: LIBRARY_PAGE_SIZE + 1,
+      totalPages: 2,
+    })
+    expect((await purchases(readerId, { page: 'x' })).status).toBe(400)
+  })
+
+  it('is for readers: a guest gets 401, a moderator 403', async () => {
+    const moderator = fx.bearer(await fx.moderatorId(), 'moderator')
+
+    expect((await request(app).get('/api/library/purchases')).status).toBe(401)
+    expect((await request(app).get('/api/library/purchases').set('Authorization', moderator)).status).toBe(403)
+  })
+})
+
 describe('libraryState of the comic page', () => {
   const stateFor = async (userId: number, comicId: number) => (await as(userId).page(comicId)).body.libraryState
 

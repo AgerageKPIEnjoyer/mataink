@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { LibraryState } from '@mataink/shared'
 import { getComic } from '../../api/catalogApi.ts'
-import { addToLibrary, getLibrary, removeFromLibrary } from '../../api/libraryApi.ts'
+import { addToLibrary, getLibrary, getPurchases, removeFromLibrary } from '../../api/libraryApi.ts'
 import { useSessionKey } from '../auth/useSessionKey.ts'
 import { messageOf } from '../messageOf.ts'
 import { useResource } from '../useResource.ts'
@@ -36,6 +36,12 @@ export function useLibraryButton(comicId: number, initial: LibraryState) {
   }
 
   return { kind, pending, error, toggle: () => void toggle() }
+}
+
+/** One page of the bought episodes. */
+export function usePurchases(page: number) {
+  const session = useSessionKey()
+  return useResource(() => getPurchases(page), `purchases:${page}:${session.key}`, session.ready)
 }
 
 /** One page of the library, and removing from it. */

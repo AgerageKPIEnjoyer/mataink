@@ -61,6 +61,11 @@ export function createLibraryController({ reader, requireAuth, rateLimiters }: L
     res.json(await reader.listLibrary(userIdOf(req), page))
   })
 
+  router.get('/purchases', rateLimiters.read, async (req, res) => {
+    const { page } = parseInput(libraryQuerySchema, req.query)
+    res.json(await reader.listPurchases(userIdOf(req), page))
+  })
+
   router.put('/:comicId', rateLimiters.write, async (req, res) => {
     res.json(await reader.addToLibrary(userIdOf(req), parseId(req.params.comicId)))
   })
