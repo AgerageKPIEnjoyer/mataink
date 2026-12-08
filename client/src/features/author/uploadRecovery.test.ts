@@ -3,7 +3,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { subscribeToSession } from '../../api/http.ts'
 import { getAccessToken, setAccessToken } from '../../api/tokenStore.ts'
-import { LARGE_UPLOAD_BYTES, MIN_TOKEN_SECONDS, needsFreshToken, uploadForm } from '../../api/upload.ts'
+import {
+  LARGE_UPLOAD_BYTES,
+  MIN_TOKEN_SECONDS,
+  needsFreshToken,
+  UPLOAD_FAILED_MESSAGE,
+  uploadForm,
+} from '../../api/upload.ts'
 import { runUpload } from './runUpload.ts'
 import { emptyQueue, isPaused, nextToStart, queueReducer } from './uploadQueue.ts'
 import type { QueueAction, QueueState, UploadKind } from './uploadQueue.ts'
@@ -262,7 +268,7 @@ describe('an upload that must not be sent twice', () => {
     const token = jwt()
     setAccessToken(token)
     answer = () => 'lost'
-    await expect(upload(2 * MB)).rejects.toMatchObject({ code: 'NETWORK_ERROR' })
+    await expect(upload(2 * MB)).rejects.toMatchObject({ code: 'NETWORK_ERROR', message: UPLOAD_FAILED_MESSAGE })
     expect(refreshCalls).toBe(0)
 
     answer = () => ok

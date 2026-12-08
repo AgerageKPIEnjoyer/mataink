@@ -1,12 +1,14 @@
 // File uploads with a progress bar. fetch() cannot report how much of a request body has been sent, so uploads go
 // through XMLHttpRequest. Sign-in, token refresh and error handling are the same as for the other requests.
-import { ApiError, NETWORK_ERROR_MESSAGE, refreshSession, toApiError, withTokenRefresh } from './http.ts'
+import { ApiError, refreshSession, toApiError, withTokenRefresh } from './http.ts'
 import { accessTokenSecondsLeft } from './tokenStore.ts'
 
 /** A file over this size is not worth sending twice, so the token is renewed before it is sent. */
 export const LARGE_UPLOAD_BYTES = 12 * 1024 * 1024
 /** With less than this left, the token is renewed before any upload. */
 export const MIN_TOKEN_SECONDS = 120
+// An upload can end without an answer although the connection is fine (see uploadForm), so the message names both.
+export const UPLOAD_FAILED_MESSAGE = 'Не вдалося надіслати файл. Перевірте з’єднання або спробуйте за хвилину'
 
 export const needsFreshToken = (bytes: number, secondsLeft: number | null): boolean =>
   bytes > LARGE_UPLOAD_BYTES || (secondsLeft !== null && secondsLeft < MIN_TOKEN_SECONDS)
@@ -68,7 +70,7 @@ function sendOnce<T>(path: string, { method, body, onProgress, signal }: UploadO
     }
     xhr.onerror = () => {
       done()
-      reject(new ApiError(0, 'NETWORK_ERROR', NETWORK_ERROR_MESSAGE))
+      reject(new ApiError(0, 'NETWORK_ERROR', UPLOAD_FAILED_MESSAGE))
     }
     xhr.onabort = () => {
       done()
