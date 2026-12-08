@@ -6,6 +6,12 @@ info:
     REST API of the online comic library. Messages for users are in Ukrainian. Every error has the shape of
     the Error schema. Request bodies are JSON and limited to 10 KB, except the uploads of the Author tag, which are multipart/form-data with one file each. Paths under /api/auth and the money paths send
     Cache-Control: no-store. Money is counted in whole coins.
+
+    JSON and webhook bodies need a Content-Length: without one the answer is 411, and compressed bodies are refused.
+    A request can be refused before its body has arrived. The API then reads the rest before answering, at most
+    210 MiB for a signed-in user whose request passed a rate limit and at most 1 MiB for everybody else; a larger body
+    is answered at once with Connection - close. A sender that is silent for 15 seconds, or needs more than 120
+    seconds for the rest, loses the connection without an answer.
 servers:
   - url: /
 tags:
@@ -18,7 +24,7 @@ tags:
   - name: Finance
     description: Coin packages, top-up, episode purchase and the history of operations
   - name: Author
-    description: The author cabinet - projects, episodes, uploads and submission for moderation
+    description: The author cabinet - projects, episodes, uploads, submission, statistics, sales and the public profile
   - name: Moderation
     description: The moderation queue, inspection and verdicts - for the moderator only
   - name: Payment gateway
@@ -587,6 +593,93 @@ paths:
               schema: { $ref: '#/components/schemas/ActivateAuthorResponse' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/ReaderOnly' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/author/stats:
+    get:
+      tags: [Author]
+      summary: Statistics of the author's works
+      description: >
+        Over all works of the author, hidden ones included. A user with several of them in the library counts once.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The numbers
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthorStats' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AuthorRequired' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/author/finance:
+    get:
+      tags: [Author]
+      summary: Earned coins and the sales of a period by work and episode
+      description: >
+        Completed purchases only. Both days are included and begin and end by the clock of Europe/Kyiv. Without "to"
+        the period ends today; without "from" it covers 30 days up to its end. The balance is all coins ever earned,
+        whatever the period; payouts are not implemented.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthorFinance' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AuthorRequired' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/author/profile:
+    get:
+      tags: [Author]
+      summary: The author's public profile, for editing
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OwnProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AuthorRequired' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    patch:
+      tags: [Author]
+      summary: Change the public profile
+      description: >
+        Shown to readers under "Про автора" at once; it is not moderated. A missing property stays as it is, an empty
+        value clears it. Links must be http or https, without spaces, commas or semicolons; at most 5, and at most 500
+        characters together. Empty and repeated entries are left out.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfileChanges' }
+      responses:
+        '200':
+          description: The profile as it is stored now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OwnProfile' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AuthorRequired' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '429': { $ref: '#/components/responses/UserRateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
 
@@ -1680,6 +1773,51 @@ components:
       required: [status]
       properties:
         status: { type: string, enum: [published, approved, returned, rejected] }
+    AuthorStats:
+      type: object
+      required: [libraryUsers, totalViews]
+      properties:
+        libraryUsers: { type: integer, description: Users that keep at least one of the works in their library }
+        totalViews: { type: integer }
+    SalesRow:
+      type: object
+      required: [comicId, comicTitle, episodeId, episodeNumber, episodeTitle, sales, coins]
+      properties:
+        comicId: { type: integer }
+        comicTitle: { type: string }
+        episodeId: { type: integer }
+        episodeNumber: { type: integer }
+        episodeTitle: { type: string }
+        sales: { type: integer, description: Number of purchases }
+        coins: { type: integer, description: What was paid for them }
+    AuthorFinance:
+      type: object
+      required: [balance, from, to, rows, totalSales, totalCoins]
+      properties:
+        balance: { type: integer }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/SalesRow' }
+        totalSales: { type: integer }
+        totalCoins: { type: integer }
+    OwnProfile:
+      type: object
+      required: [bio, socialLinks]
+      properties:
+        bio: { type: string, maxLength: 1000 }
+        socialLinks:
+          type: array
+          maxItems: 5
+          items: { type: string, format: uri }
+    ProfileChanges:
+      type: object
+      properties:
+        bio: { type: string, maxLength: 1000 }
+        socialLinks:
+          type: array
+          items: { type: string }
 
   responses:
     ReaderOnly:
