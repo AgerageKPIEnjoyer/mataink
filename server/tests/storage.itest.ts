@@ -81,7 +81,8 @@ describe('SDK requests', () => {
     await Promise.all(keys.slice(0, 5).map((key) => storage.putObject(key, randomBytes(8), 'application/octet-stream')))
     await storage.deleteObjects(keys)
     await expect(storage.getObject(keys[0]!)).rejects.toMatchObject({ name: 'NoSuchKey' })
-  })
+    // Two batch requests to a real storage can take longer than Vitest's default 5 s.
+  }, 30_000)
 
   it('refuses to delete with a wrong secret key', async () => {
     const intruder = createStorageClient({ ...config, secretKey: `${config.secretKey}-wrong` })
