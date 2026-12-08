@@ -9,6 +9,8 @@ import { EpisodeFormPage } from '../pages/EpisodeFormPage.tsx'
 import { LoginPage } from '../pages/LoginPage.tsx'
 import { ModerationEpisodePage } from '../pages/ModerationEpisodePage.tsx'
 import { ModerationQueuePage } from '../pages/ModerationQueuePage.tsx'
+import { ProfilePage } from '../pages/ProfilePage.tsx'
+import { ProfileSettingsPage } from '../pages/ProfileSettingsPage.tsx'
 import { ProjectFormPage } from '../pages/ProjectFormPage.tsx'
 import { ProtectedPlaceholderPage } from '../pages/ProtectedPlaceholderPage.tsx'
 import { ReaderPage } from '../pages/ReaderPage.tsx'
@@ -35,6 +37,8 @@ export default function App() {
               </Route>
               <Route element={<RequireAuth />}>
                 <Route path="protected" element={<ProtectedPlaceholderPage />} />
+                <Route path="profile" element={<ProfilePage />} />
+                <Route path="profile/settings" element={<ProfileSettingsPage />} />
                 <Route element={<ReaderOnly />}>
                   <Route path="transactions" element={<TransactionsPage />} />
                 </Route>

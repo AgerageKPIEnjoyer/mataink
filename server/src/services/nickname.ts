@@ -1,14 +1,16 @@
 // Initial nickname of a new account, built from the part of the e-mail before "@" (ТЗ 4.1.2-01).
 import { randomInt } from 'node:crypto'
+import {
+  NICKNAME_CHARACTERS,
+  NICKNAME_MAX_LENGTH as MAX_LENGTH,
+  NICKNAME_MIN_LENGTH as MIN_LENGTH,
+} from '@mataink/shared'
 
-const MIN_LENGTH = 3
-const MAX_LENGTH = 30
 const FALLBACK_BASE = 'user'
 const LAST_NUMBERED_SUFFIX = 20
 const RANDOM_CANDIDATES = 5
 
-// Everything except Latin and Ukrainian letters, digits, ".", "_" and "-".
-const DISALLOWED = /[^A-Za-z0-9._\-А-ЩЬЮЯЄІЇҐа-щьюяєіїґ]/gu
+const DISALLOWED = new RegExp(`[^${NICKNAME_CHARACTERS}]`, 'gu')
 
 export type RandomDigits = (count: number) => string
 

@@ -83,6 +83,7 @@ describe('POST /api/auth/register', () => {
       avatarUrl: null,
       balance: 0,
       isAuthor: false,
+      memberSince: expect.any(String),
     })
     const profiles = await pool.query('SELECT 1 FROM author_profile WHERE user_id = $1', [res.body.user.id])
     expect(profiles.rowCount).toBe(0)

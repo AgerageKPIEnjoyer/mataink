@@ -23,8 +23,10 @@ export interface RateLimitSettings {
   webhook: RateLimitRule
   /** Author uploads. A 200-page episode of loose images is 200 requests, so this is generous. */
   upload: RateLimitRule
-  /** Other writes of authors and moderators. */
+  /** Other writes of authors and moderators, and the avatar. */
   write: RateLimitRule
+  /** Nickname, e-mail and password changes; the last two ask for the current password. */
+  account: RateLimitRule
 }
 
 const MINUTE = 60_000
@@ -42,6 +44,7 @@ export const DEFAULT_RATE_LIMITS: RateLimitSettings = {
   webhook: { windowMs: MINUTE, limit: 600 },
   upload: { windowMs: 10 * MINUTE, limit: 600 },
   write: { windowMs: MINUTE, limit: 60 },
+  account: { windowMs: 15 * MINUTE, limit: 20 },
 }
 
 declare module 'express-serve-static-core' {
@@ -92,5 +95,6 @@ export function createRateLimiters(
     webhook: create('webhook'),
     upload: create('upload'),
     write: create('write'),
+    account: create('account'),
   }
 }

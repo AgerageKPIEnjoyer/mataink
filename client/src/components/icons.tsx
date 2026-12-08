@@ -130,3 +130,41 @@ export const LinkIcon = () => (
     <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" />
   </Icon>
 )
+
+export const ChevronRightIcon = () => (
+  <Icon size={16}>
+    <path d="m9 6 6 6-6 6" />
+  </Icon>
+)
+
+export const SettingsIcon = () => (
+  <Icon size={18}>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" />
+    <circle cx="12" cy="12" r="6.5" />
+  </Icon>
+)
+
+export const BookIcon = () => (
+  <Icon>
+    <path d="M3 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-3H3V5Zm18 0h-6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-3h6V5Z" />
+  </Icon>
+)
+
+export const ReceiptIcon = () => (
+  <Icon>
+    <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 8h6M9 12h6" />
+  </Icon>
+)
+
+export const GridIcon = () => (
+  <Icon>
+    <path d="M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm13 0v6m-3-3h6" />
+  </Icon>
+)
+
+export const LogoutIcon = () => (
+  <Icon size={16}>
+    <path d="M10 4H5v16h5M14 8l4 4-4 4M9 12h9" />
+  </Icon>
+)

@@ -24,6 +24,7 @@ export const NO_RATE_LIMITS: RateLimitSettings = {
   webhook: unlimited,
   upload: unlimited,
   write: unlimited,
+  account: unlimited,
 }
 
 // Nothing listens at this address: tests that deliver sandbox webhooks pass the address of their own server.

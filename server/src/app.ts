@@ -13,6 +13,7 @@ import {
   createSandboxPaymentController,
 } from './controllers/financeController.js'
 import { createModerationController } from './controllers/moderationController.js'
+import { createProfileController } from './controllers/userController.js'
 import { createReaderController } from './controllers/readerController.js'
 import { createTransactionRunner } from './db/transaction.js'
 import { createSandboxGateway, WEBHOOK_PATH } from './integrations/payment/sandboxGateway.js'
@@ -65,6 +66,8 @@ export function createApp({
     accessTokens,
     refreshTokenTtlSeconds: config.auth.refreshTokenTtlSeconds,
     logger,
+    storage: storageService,
+    findUnreferencedKeys: (keys) => comics.findUnreferencedKeys(keys),
   })
   const notifications = createNotificationService({ users })
   const moderation = createModerationService({
@@ -111,6 +114,16 @@ export function createApp({
       rateLimiters,
       secureCookie: config.cookieSecure,
       refreshTokenTtlSeconds: config.auth.refreshTokenTtlSeconds,
+    }),
+  )
+
+  app.use(
+    '/api/profile',
+    createProfileController({
+      security,
+      requireAuth: createRequireAuth(accessTokens),
+      rateLimiters,
+      uploadTmpDir,
     }),
   )
 

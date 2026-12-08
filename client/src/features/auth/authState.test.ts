@@ -11,6 +11,7 @@ const user: UserDto = {
   avatarUrl: null,
   balance: 100,
   isAuthor: false,
+  memberSince: '2026-01-15T10:00:00.000Z',
 }
 const signedIn: AuthState = { status: 'authenticated', user }
 

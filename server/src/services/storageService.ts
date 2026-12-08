@@ -1,7 +1,13 @@
 // The only place that turns object keys from the database into links for the browser, and the only one that writes
 // uploaded pictures to the storage: it checks every file by its content first and gives it a key of its own.
 import { randomUUID } from 'node:crypto'
-import { COVER_MAX_BYTES, MEDIA_MESSAGES, PAGE_MAX_BYTES, PREVIEW_MAX_BYTES } from '@mataink/shared'
+import {
+  AVATAR_MAX_BYTES,
+  COVER_MAX_BYTES,
+  MEDIA_MESSAGES,
+  PAGE_MAX_BYTES,
+  PREVIEW_MAX_BYTES,
+} from '@mataink/shared'
 import type { ImageContentType } from '@mataink/shared'
 import { AppError, invalidFileError, payloadTooLargeError } from '../errors.js'
 import type { StorageClient } from '../integrations/storage/storageClient.js'
@@ -22,12 +28,13 @@ export const MEDIA_SIGNING_WINDOW_SECONDS = 5 * 60
 
 const ABSOLUTE_URL = /^https?:\/\//i
 
-export type ImageKind = 'cover' | 'preview' | 'page'
+export type ImageKind = 'cover' | 'preview' | 'page' | 'avatar'
 
 const IMAGE_LIMITS: Record<ImageKind, { maxBytes: number; tooLarge: string }> = {
   cover: { maxBytes: COVER_MAX_BYTES, tooLarge: MEDIA_MESSAGES.coverTooLarge },
   preview: { maxBytes: PREVIEW_MAX_BYTES, tooLarge: MEDIA_MESSAGES.previewTooLarge },
   page: { maxBytes: PAGE_MAX_BYTES, tooLarge: MEDIA_MESSAGES.pageTooLarge },
+  avatar: { maxBytes: AVATAR_MAX_BYTES, tooLarge: MEDIA_MESSAGES.avatarTooLarge },
 }
 
 export interface StoredImage {

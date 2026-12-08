@@ -1,4 +1,4 @@
-// Registration, login, sessions and the author profile (ТЗ 4.1.2, 4.2.2).
+// Registration, login, sessions and the author profile (ТЗ 4.1.2, 4.2.2). Profile settings: see securityProfile.ts.
 import { randomUUID } from 'node:crypto'
 import bcrypt from 'bcrypt'
 import pg from 'pg'
@@ -26,13 +26,13 @@ import { FOREIGN_KEY_VIOLATION } from '../repositories/userRepository.js'
 import type { AuthorProfileRow, UserRecord, UserRepository } from '../repositories/userRepository.js'
 import { createLoginAttemptTracker } from './loginAttemptTracker.js'
 import { nicknameCandidates } from './nickname.js'
+import { BCRYPT_COST, LOCK_SECONDS, MAX_LOGIN_ATTEMPTS } from './passwordPolicy.js'
+import { createProfileActions } from './securityProfile.js'
+import type { StorageService } from './storageService.js'
 import { generateRefreshToken, hashRefreshToken } from './tokens.js'
 import type { AccessTokenService } from './tokens.js'
 
-// Must match COST in scripts/hash-password.mjs.
-export const BCRYPT_COST = 12
-export const MAX_LOGIN_ATTEMPTS = 5
-export const LOCK_SECONDS = 15 * 60
+export { BCRYPT_COST, LOCK_SECONDS, MAX_LOGIN_ATTEMPTS }
 const DEVICE_INFO_MAX_LENGTH = 200
 
 export interface RequestContext {
@@ -52,17 +52,10 @@ export interface SecurityServiceDependencies {
   accessTokens: AccessTokenService
   refreshTokenTtlSeconds: number
   logger: Logger
+  storage: StorageService
+  /** The keys among these that no row refers to any more (the avatar that was replaced). */
+  findUnreferencedKeys: (keys: string[]) => Promise<string[]>
 }
-
-const toUserDto = (user: UserRecord): UserDto => ({
-  id: user.id,
-  nickname: user.nickname,
-  email: user.email,
-  role: user.role,
-  avatarUrl: user.avatarUrl,
-  balance: user.balance,
-  isAuthor: user.isAuthor,
-})
 
 function toOwnProfile(profile: AuthorProfileRow | null): OwnProfileDto {
   if (!profile) {
@@ -72,13 +65,33 @@ function toOwnProfile(profile: AuthorProfileRow | null): OwnProfileDto {
 }
 
 export function createSecurityService(deps: SecurityServiceDependencies) {
-  const { users, runInTransaction, accessTokens, refreshTokenTtlSeconds, logger } = deps
+  const { users, runInTransaction, accessTokens, refreshTokenTtlSeconds, logger, storage } = deps
   const unknownEmailAttempts = createLoginAttemptTracker({
     maxAttempts: MAX_LOGIN_ATTEMPTS,
     lockSeconds: LOCK_SECONDS,
   })
   // Compared against when there is no real hash to check, so every login path takes a similar time.
   const dummyHash = bcrypt.hash(randomUUID(), BCRYPT_COST)
+
+  /** The avatar column holds an object key; the client gets a temporary link to it. */
+  const toUserDto = async (user: UserRecord): Promise<UserDto> => ({
+    id: user.id,
+    nickname: user.nickname,
+    email: user.email,
+    role: user.role,
+    avatarUrl: await storage.resolveMediaUrl(user.avatarUrl),
+    balance: user.balance,
+    isAuthor: user.isAuthor,
+    memberSince: user.createdAt.toISOString(),
+  })
+
+  async function getCurrentUser(userId: number): Promise<UserDto> {
+    const user = await users.findById(userId)
+    if (!user) {
+      throw unauthorizedError()
+    }
+    return toUserDto(user)
+  }
 
   const newRefreshTokenRow = (userId: number, token: string, context: RequestContext) => ({
     userId,
@@ -87,10 +100,10 @@ export function createSecurityService(deps: SecurityServiceDependencies) {
     ttlSeconds: refreshTokenTtlSeconds,
   })
 
-  const toSession = (user: UserRecord, refreshToken: string): Session => ({
+  const toSession = async (user: UserRecord, refreshToken: string): Promise<Session> => ({
     response: {
       accessToken: accessTokens.sign({ userId: user.id, role: user.role }),
-      user: toUserDto(user),
+      user: await toUserDto(user),
     },
     refreshToken,
   })
@@ -124,6 +137,16 @@ export function createSecurityService(deps: SecurityServiceDependencies) {
   }
 
   return {
+    // Nickname, e-mail, password and avatar: see securityProfile.ts.
+    ...createProfileActions({
+      users,
+      runInTransaction,
+      logger,
+      storage,
+      findUnreferencedKeys: deps.findUnreferencedKeys,
+      getCurrentUser,
+    }),
+
     /** The e-mail and password must already be validated by registerSchema. */
     async register(email: string, password: string, context: RequestContext): Promise<Session> {
       const passwordHash = await bcrypt.hash(password, BCRYPT_COST)
@@ -249,13 +272,7 @@ export function createSecurityService(deps: SecurityServiceDependencies) {
       return toOwnProfile(updated)
     },
 
-    async getCurrentUser(userId: number): Promise<UserDto> {
-      const user = await users.findById(userId)
-      if (!user) {
-        throw unauthorizedError()
-      }
-      return toUserDto(user)
-    },
+    getCurrentUser,
   }
 }
 

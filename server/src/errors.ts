@@ -1,5 +1,5 @@
 // Typed application errors. The error middleware turns them into HTTP responses; their messages are shown to users.
-import { MODERATION_MESSAGES } from '@mataink/shared'
+import { MODERATION_MESSAGES, PROFILE_MESSAGES } from '@mataink/shared'
 import type { ApiErrorCode } from '@mataink/shared'
 
 export class AppError extends Error {
@@ -40,6 +40,20 @@ export const emailTakenError = () => {
 
 export const nicknameUnavailableError = () =>
   new AppError(503, 'NICKNAME_UNAVAILABLE', 'Не вдалося створити акаунт. Спробуйте ще раз')
+
+// --- Profile settings --------------------------------------------------------------------------------------------
+
+export const nicknameTakenError = () =>
+  new AppError(409, 'NICKNAME_TAKEN', PROFILE_MESSAGES.nicknameTaken, { nickname: PROFILE_MESSAGES.nicknameTaken })
+
+// A 400, not a 401: the client takes a 401 for an expired access token and would send the password again.
+export const invalidCurrentPasswordError = () =>
+  new AppError(400, 'INVALID_CURRENT_PASSWORD', PROFILE_MESSAGES.currentPasswordWrong, {
+    currentPassword: PROFILE_MESSAGES.currentPasswordWrong,
+  })
+
+/** The login lock, met while the settings ask for the current password: the same lock, worded for that place. */
+export const attemptsLockedError = () => new AppError(429, 'ATTEMPTS_LOCKED', PROFILE_MESSAGES.attemptsLocked)
 
 export const unauthorizedError = () => new AppError(401, 'UNAUTHORIZED', 'Потрібно увійти в акаунт')
 

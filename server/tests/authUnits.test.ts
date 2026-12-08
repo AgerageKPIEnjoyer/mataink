@@ -4,11 +4,12 @@ import { loadAuthConfig } from '../src/config/auth.js'
 import { parseTrustProxy } from '../src/config/env.js'
 import { createLoggerWithSink } from '../src/logger.js'
 import type { UserRepository } from '../src/repositories/userRepository.js'
+import { createStorageService } from '../src/services/storageService.js'
 import { createLoginAttemptTracker } from '../src/services/loginAttemptTracker.js'
 import { nicknameCandidates } from '../src/services/nickname.js'
 import { createSecurityService } from '../src/services/securityService.js'
 import { createAccessTokenService } from '../src/services/tokens.js'
-import { authConfig } from './testApp.js'
+import { authConfig, testStorage } from './testApp.js'
 
 const fixedDigits = (count: number) => '4821375'.slice(0, count)
 const candidates = (localPart: string) => [...nicknameCandidates(localPart, fixedDigits)]
@@ -75,6 +76,8 @@ describe('registration when every nickname candidate is taken', () => {
       accessTokens: createAccessTokenService(authConfig),
       refreshTokenTtlSeconds: 60,
       logger: createLoggerWithSink((_level, line) => logLines.push(line)),
+      storage: createStorageService(testStorage),
+      findUnreferencedKeys: () => Promise.resolve([]),
     })
 
     await expect(

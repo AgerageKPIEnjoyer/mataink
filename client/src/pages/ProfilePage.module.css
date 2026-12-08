@@ -1,0 +1,256 @@
+.page {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 48px clamp(16px, 4vw, 40px) 56px;
+}
+
+.card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  gap: 40px;
+  padding: 24px 64px 32px 24px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 12px;
+}
+
+.gear {
+  position: absolute;
+  top: 28px;
+  right: 14px;
+  display: flex;
+  padding: 9px;
+  color: var(--color-ink);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+}
+
+.gear:hover {
+  background: var(--color-page);
+}
+
+.identity {
+  min-width: 0;
+  padding-right: 24px;
+  border-right: 1px solid var(--color-border-strong);
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 150px;
+  height: 150px;
+  font-size: 56px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--color-primary);
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.nameRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.name {
+  margin: 0;
+  font-family: var(--font-logo);
+  font-size: 28px;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  padding: 1px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: #5457c9;
+  border-radius: 999px;
+}
+
+.nickname,
+.email {
+  margin: 4px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.email {
+  color: var(--color-muted);
+}
+
+.edit {
+  display: inline-block;
+  margin-top: 20px;
+  padding: 7px 22px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-ink);
+  text-decoration: none;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+}
+
+.edit:hover {
+  background: var(--color-page);
+}
+
+.since {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 28px 0 0;
+  padding-top: 24px;
+  font-size: 12px;
+  border-top: 1px solid var(--color-border-strong);
+}
+
+.since dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.balance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 20px;
+  background: var(--color-tag-bg);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+}
+
+.balanceLabel {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.topUp,
+.becomeAuthor {
+  min-height: 38px;
+  padding: 0 20px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  background: #000;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.topUp {
+  margin-left: auto;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 18px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-ink);
+  text-decoration: none;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+}
+
+a.row:hover {
+  background: var(--color-page);
+}
+
+.rowLabel {
+  flex: 1;
+}
+
+.rowLater {
+  color: var(--color-placeholder);
+}
+
+.later {
+  font-size: 12px;
+  font-weight: 400;
+  text-align: right;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-danger);
+}
+
+.logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+@media (max-width: 760px) {
+  .page {
+    padding-top: 20px;
+  }
+
+  .card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    padding: 20px 16px;
+  }
+
+  .gear {
+    top: 16px;
+    right: 16px;
+  }
+
+  .identity {
+    padding: 0 0 24px;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border-strong);
+  }
+
+  .avatar {
+    width: 112px;
+    height: 112px;
+    font-size: 42px;
+  }
+}

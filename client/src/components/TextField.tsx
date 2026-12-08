@@ -4,7 +4,7 @@ import styles from './TextField.module.css'
 
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange'> {
   label: string
-  icon: ReactNode
+  icon?: ReactNode
   error?: string
   onChange: (value: string) => void
   /** A control inside the right edge of the field. */
@@ -25,7 +25,7 @@ export function TextField({ label, icon, error, onChange, trailing, hint, ...inp
         {label}
       </label>
       <div className={styles.control}>
-        <span className={styles.icon}>{icon}</span>
+        {icon && <span className={styles.icon}>{icon}</span>}
         <input
           {...input}
           id={id}

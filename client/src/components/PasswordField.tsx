@@ -4,9 +4,12 @@ import { TextField } from './TextField.tsx'
 import type { TextFieldProps } from './TextField.tsx'
 import styles from './PasswordField.module.css'
 
-type PasswordFieldProps = Omit<TextFieldProps, 'icon' | 'trailing' | 'type'>
+type PasswordFieldProps = Omit<TextFieldProps, 'icon' | 'trailing' | 'type'> & {
+  /** Without the lock in front, as in the profile settings (screen 4.14). */
+  plain?: boolean
+}
 
-export function PasswordField(props: PasswordFieldProps) {
+export function PasswordField({ plain = false, ...props }: PasswordFieldProps) {
   const [visible, setVisible] = useState(false)
 
   return (
@@ -15,7 +18,7 @@ export function PasswordField(props: PasswordFieldProps) {
       type={visible ? 'text' : 'password'}
       autoCapitalize="none"
       spellCheck={false}
-      icon={<LockIcon />}
+      icon={plain ? undefined : <LockIcon />}
       trailing={
         <button
           type="button"

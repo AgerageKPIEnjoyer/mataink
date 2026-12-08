@@ -14,6 +14,8 @@ export type AuthContextValue = AuthState & {
   setBalance(balance: number): void
   /** Loads the current user again, e.g. after a top-up changed the balance. */
   refreshUser(): Promise<void>
+  /** The user as an answer of the profile settings returned it. */
+  updateUser(user: UserDto): void
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

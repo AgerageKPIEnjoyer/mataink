@@ -6,7 +6,7 @@ import type { RouteRequirement } from './routeAccess.ts'
 
 const user = (overrides: Partial<UserDto>): AuthState => ({
   status: 'authenticated',
-  user: { id: 1, nickname: 'n', email: 'e@example.com', role: 'reader', avatarUrl: null, balance: 0, isAuthor: false, ...overrides },
+  user: { id: 1, nickname: 'n', email: 'e@example.com', role: 'reader', avatarUrl: null, balance: 0, isAuthor: false, memberSince: '2026-01-15T10:00:00.000Z', ...overrides },
 })
 
 const guest: AuthState = { status: 'guest' }

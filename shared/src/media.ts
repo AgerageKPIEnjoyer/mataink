@@ -3,6 +3,7 @@ const MB = 1024 * 1024
 
 export const COVER_MAX_BYTES = 5 * MB
 export const PREVIEW_MAX_BYTES = 5 * MB
+export const AVATAR_MAX_BYTES = 2 * MB
 export const PAGE_MAX_BYTES = 10 * MB
 export const ARCHIVE_MAX_BYTES = 200 * MB
 export const ARCHIVE_MAX_UNPACKED_BYTES = 1024 * MB
@@ -23,6 +24,7 @@ export const MEDIA_MESSAGES = {
   coverTooLarge: 'Обкладинка завелика: не більше 5 МБ',
   previewTooLarge: 'Превʼю завелике: не більше 5 МБ',
   pageTooLarge: 'Зображення завелике: не більше 10 МБ',
+  avatarTooLarge: 'Аватар завеликий: не більше 2 МБ',
   archiveTooLarge: 'Архів завеликий: не більше 200 МБ',
   imageTooWide: 'Ширина зображення не може перевищувати 2400 пікселів',
   imageCorrupt: 'Не вдалося прочитати зображення: файл пошкоджений',

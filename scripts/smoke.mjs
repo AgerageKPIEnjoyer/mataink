@@ -11,7 +11,8 @@ import process from 'node:process'
 import { placeholderPng } from './placeholderPng.mjs'
 
 const WARNING = `WARNING: this check changes the data of the running application. Every run adds a project (hidden at the
-end, it stays in the database), moderation audit records, a purchase, notifications and a top-up of reader@.
+end, it stays in the database), moderation audit records, a purchase, notifications, a top-up of reader@ and a new
+account smoke-…@mataink.local (it stays too; registration allows 10 per hour from one address).
 Do not run it against the data you are going to show.`
 
 const argument = (name) => {
@@ -287,6 +288,26 @@ async function run() {
     expect(bought.locked === false && bought.pages.length === pageCount, 'the bought episode is not readable')
     await openImage(bought.pages[0].url)
     return `+${packages[0].coins} C, -1 C`
+  })
+
+  // A new account: the settings of the demo accounts are never changed.
+  await check('New account: change nickname', async () => {
+    const suffix = Date.now().toString(36)
+    const password = `Smoke-${suffix}-1`
+    const registered = await api('POST', '/api/auth/register', {
+      json: { email: `smoke-${suffix}@mataink.local`, password, passwordConfirm: password },
+      expected: 201,
+    })
+    const token = registered.body.accessToken
+    const nickname = `smoke_${suffix}`
+    await api('PATCH', '/api/profile', { token, json: { nickname } })
+    const me = (await api('GET', '/api/auth/me', { token })).body
+    expect(me.nickname === nickname && me.memberSince, `the profile says ${me.nickname}`)
+    const reader = await login('reader@mataink.local', 'Reader2026')
+    const taken = { nickname: reader.user.nickname.toUpperCase() }
+    const refused = await api('PATCH', '/api/profile', { token, json: taken, expected: 409 })
+    expect(refused.body.error?.code === 'NICKNAME_TAKEN', `code ${refused.body.error?.code}`)
+    return nickname
   })
 }
 

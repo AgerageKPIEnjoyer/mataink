@@ -17,7 +17,15 @@ export interface UserRecord {
   avatarUrl: string | null
   balance: number
   isAuthor: boolean
+  createdAt: Date
 }
+
+export interface ProfileColumns {
+  nickname?: string
+  email?: string
+}
+
+export type UpdateProfileResult = { ok: true } | { ok: false; conflict: 'email' | 'nickname' }
 
 export interface AuthorProfileRow {
   bio: string | null
@@ -40,6 +48,13 @@ export interface NewRefreshToken {
   ttlSeconds: number
 }
 
+/** Which of the two unique columns of `users` a failed write collided with; null for any other error. */
+function uniqueConflict(error: unknown): 'email' | 'nickname' | null {
+  if (!(error instanceof pg.DatabaseError) || error.code !== UNIQUE_VIOLATION) return null
+  if (error.constraint === EMAIL_UNIQUE_INDEX) return 'email'
+  return error.constraint === NICKNAME_UNIQUE_INDEX ? 'nickname' : null
+}
+
 export function createUserRepository(db: Queryable) {
   return {
     /**
@@ -57,13 +72,9 @@ export function createUserRepository(db: Queryable) {
         )
         return { ok: true, userId: result.rows[0]!.id }
       } catch (error) {
-        if (error instanceof pg.DatabaseError && error.code === UNIQUE_VIOLATION) {
-          if (error.constraint === EMAIL_UNIQUE_INDEX) {
-            return { ok: false, conflict: 'email' }
-          }
-          if (error.constraint === NICKNAME_UNIQUE_INDEX) {
-            return { ok: false, conflict: 'nickname' }
-          }
+        const conflict = uniqueConflict(error)
+        if (conflict) {
+          return { ok: false, conflict }
         }
         throw error
       }
@@ -82,12 +93,70 @@ export function createUserRepository(db: Queryable) {
     async findById(userId: number, tx: Queryable = db): Promise<UserRecord | null> {
       const result = await tx.query<UserRecord>(
         `SELECT u.id, u.email, u.nickname, u.role, u.avatar_url AS "avatarUrl", u.balance,
+                u.created_at AS "createdAt",
                 EXISTS (SELECT 1 FROM author_profile a WHERE a.user_id = u.id) AS "isAuthor"
            FROM users u
           WHERE u.id = $1`,
         [userId],
       )
       return result.rows[0] ?? null
+    },
+
+    async findPasswordHash(userId: number): Promise<string | null> {
+      const result = await db.query<{ passwordHash: string }>(
+        'SELECT password_hash AS "passwordHash" FROM users WHERE id = $1',
+        [userId],
+      )
+      return result.rows[0]?.passwordHash ?? null
+    },
+
+    /** One statement for both columns, so a taken value changes nothing. An undefined value stays as it is. */
+    async updateProfile(userId: number, { nickname, email }: ProfileColumns): Promise<UpdateProfileResult> {
+      try {
+        await db.query(
+          'UPDATE users SET nickname = COALESCE($2, nickname), email = COALESCE($3, email) WHERE id = $1',
+          [userId, nickname ?? null, email ?? null],
+        )
+        return { ok: true }
+      } catch (error) {
+        const conflict = uniqueConflict(error)
+        if (conflict) {
+          return { ok: false, conflict }
+        }
+        throw error
+      }
+    },
+
+    /**
+     * Sets or empties the avatar key and returns the key it replaced. The row is locked while the old value is read,
+     * so of two parallel uploads each learns about a different old object.
+     */
+    async replaceAvatar(userId: number, key: string | null): Promise<string | null> {
+      const result = await db.query<{ previousKey: string | null }>(
+        `UPDATE users u
+            SET avatar_url = $2
+           FROM (SELECT id, avatar_url FROM users WHERE id = $1 FOR UPDATE) previous
+          WHERE u.id = previous.id
+          RETURNING previous.avatar_url AS "previousKey"`,
+        [userId, key],
+      )
+      return result.rows[0]?.previousKey ?? null
+    },
+
+    async updatePasswordHash(userId: number, passwordHash: string, tx: Queryable = db): Promise<void> {
+      await tx.query('UPDATE users SET password_hash = $2 WHERE id = $1', [userId, passwordHash])
+    },
+
+    /**
+     * Ends the other sessions of a user; `keepTokenHash` is the current one, null ends all. The rows are DELETED, not
+     * marked revoked: a revoked token that comes back counts as stolen and ends every session, so the next refresh of
+     * another device would otherwise also end this one. Tokens already used up stay, to keep that detection.
+     */
+    async deleteOtherRefreshTokens(userId: number, keepTokenHash: string | null, tx: Queryable = db): Promise<void> {
+      await tx.query(
+        'DELETE FROM refresh_token WHERE user_id = $1 AND NOT revoked AND token_hash IS DISTINCT FROM $2',
+        [userId, keepTokenHash],
+      )
     },
 
     /**

@@ -9,7 +9,7 @@ export const PASSWORD_MAX_BYTES = 72
 
 // Upper bound for the login password: only protects the server from oversized input.
 // It is deliberately above the registration limit, so a too long password still gets the generic login error.
-const LOGIN_PASSWORD_MAX_LENGTH = 1000
+export const LOGIN_PASSWORD_MAX_LENGTH = 1000
 
 export const VALIDATION_MESSAGES = {
   emailRequired: 'Введіть e-mail',
@@ -91,6 +91,8 @@ export interface UserDto {
   balance: number
   /** True when the user has an author profile. */
   isAuthor: boolean
+  /** ISO time of the registration. */
+  memberSince: string
 }
 
 export interface AuthResponse {
@@ -127,6 +129,9 @@ export const API_ERROR_CODES = [
   'INVALID_FILE',
   'PAGE_LIMIT',
   'NOT_ON_MODERATION',
+  'NICKNAME_TAKEN',
+  'INVALID_CURRENT_PASSWORD',
+  'ATTEMPTS_LOCKED',
 ] as const
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
 

@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import type { CookieOptions, Request, RequestHandler, Response } from 'express'
-import { loginSchema, registerSchema } from '@mataink/shared'
+import { loginSchema, passwordChangeSchema, registerSchema } from '@mataink/shared'
 import { AppError, unauthorizedError } from '../errors.js'
 import type { createRateLimiters } from '../middleware/rateLimit.js'
 import type { RequestContext, SecurityService, Session } from '../services/securityService.js'
@@ -71,6 +71,17 @@ export function createAuthController(deps: AuthControllerDependencies): Router {
   router.post('/logout', async (req, res) => {
     await security.logout(readCookie(req.headers.cookie, REFRESH_COOKIE_NAME), requestContext(req))
     res.clearCookie(REFRESH_COOKIE_NAME, cookieOptions)
+    res.status(204).end()
+  })
+
+  // Under /api/auth and not /api/profile: the refresh cookie is sent only here, and it says which session to keep.
+  router.post('/password', requireAuth, rateLimiters.account, async (req, res) => {
+    if (!req.auth) {
+      throw unauthorizedError()
+    }
+    const input = parseInput(passwordChangeSchema, req.body)
+    const token = readCookie(req.headers.cookie, REFRESH_COOKIE_NAME)
+    await security.changePassword(req.auth.userId, input, token, requestContext(req))
     res.status(204).end()
   })
 
