@@ -1,5 +1,6 @@
 export * from './auth.js'
 export * from './author.js'
+export * from './cabinet.js'
 export * from './catalog.js'
 export * from './content.js'
 export * from './enums.js'

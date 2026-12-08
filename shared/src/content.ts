@@ -139,21 +139,25 @@ export const moderationCommentSchema = z
   .refine((value) => characterCount(value) <= MODERATION_COMMENT_MAX_LENGTH, { error: CONTENT_MESSAGES.commentTooLong })
   .refine((value) => !FORBIDDEN_IN_COMMENT.test(value), { error: CONTENT_MESSAGES.commentChars })
 
+// What separates the links in the stored text, so none of it can be part of one.
+const LINK_SEPARATORS = /[\s,;]+/
+
+/** The address in its normal form, or null when the text is not one http(s) address. */
+export function toSocialLink(text: string): string | null {
+  if (LINK_SEPARATORS.test(text)) return null
+  try {
+    const url = new URL(text)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * The profile stores social links as free text. Only valid http(s) addresses are passed on, separated by
  * whitespace, commas or semicolons; anything else (javascript: links, plain words) is dropped.
  */
 export function parseSocialLinks(text: string | null): string[] {
-  const links = new Set<string>()
-  for (const part of text?.split(/[\s,;]+/) ?? []) {
-    try {
-      const url = new URL(part)
-      if (url.protocol === 'http:' || url.protocol === 'https:') {
-        links.add(url.href)
-      }
-    } catch {
-      // Not an address.
-    }
-  }
-  return [...links].slice(0, MAX_SOCIAL_LINKS)
+  const links = (text?.split(LINK_SEPARATORS) ?? []).map(toSocialLink).filter((link) => link !== null)
+  return [...new Set(links)].slice(0, MAX_SOCIAL_LINKS)
 }
