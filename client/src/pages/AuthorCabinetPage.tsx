@@ -1,12 +1,16 @@
 import { Fragment, useState } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import type { AuthorComicItem, AuthorEpisodeItem } from '@mataink/shared'
 import { deleteComic, deleteEpisode } from '../api/authorApi.ts'
 import ui from '../components/author/AuthorUi.module.css'
 import { ConfirmModal } from '../components/author/ConfirmModal.tsx'
+import { FinanceTab } from '../components/author/FinanceTab.tsx'
+import { ProfileTab } from '../components/author/ProfileTab.tsx'
 import { ProjectChooser } from '../components/author/ProjectChooser.tsx'
+import { StatisticsTab } from '../components/author/StatisticsTab.tsx'
 import { StatusBadge } from '../components/author/StatusBadge.tsx'
 import { ErrorMessage } from '../components/ErrorMessage.tsx'
+import { CABINET_TABS, cabinetTabPath, parseTab } from '../features/author/cabinetTabs.ts'
 import { useAuthorComics } from '../features/author/hooks.ts'
 import { editComicPath, editEpisodePath, newComicPath, newEpisodePath } from '../features/author/paths.ts'
 import { episodeAfterDelete, episodeTitle } from '../features/author/cabinet.ts'
@@ -99,13 +103,15 @@ function EpisodeRow({ episode, onDelete }: { episode: AuthorEpisodeItem; onDelet
   )
 }
 
-/** «Мої комікси» of the author cabinet (screen 4.17, ТЗ 4.1.2-11 .. 4.1.2-14, 4.1.3-15). */
+/** The author cabinet (screen 4.17, ТЗ 4.1.1-16): four sections, one at a time; the address says which. */
 export function AuthorCabinetPage() {
   const comics = useAuthorComics()
   const { state } = useLocation() as { state: { flash?: string } | null }
   const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(new Set())
   const [target, setTarget] = useState<Target | null>(null)
   const [choosing, setChoosing] = useState(false)
+  const [search] = useSearchParams()
+  const tab = parseTab(search.get('tab'))
 
   const list = comics.status === 'success' ? comics.data.comics : []
   const toggle = (id: number) =>
@@ -154,49 +160,62 @@ export function AuthorCabinetPage() {
         </p>
       )}
 
-      <section className={styles.section} aria-labelledby="my-comics">
-        <h2 id="my-comics" className={styles.sectionTitle}>
-          Мої комікси
-        </h2>
-        {comics.status === 'loading' && <p className={styles.empty} aria-busy="true">Завантаження…</p>}
-        {comics.status === 'error' && <ErrorMessage error={comics.error} onRetry={comics.retry} />}
-        {comics.status === 'success' &&
-          (list.length === 0 ? (
-            <p className={styles.empty}>Проєктів ще немає. Створіть перший, щоб додати до нього епізоди.</p>
-          ) : (
-            <div className={styles.tableWrap}>
-              <table className={styles.table}>
-                <caption className="visually-hidden">Ваші проєкти та епізоди</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Проєкт / Епізод</th>
-                    <th scope="col">Статус</th>
-                    <th scope="col">Дії</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.map((comic) => {
-                    const open = !collapsed.has(comic.id)
-                    return (
-                      <Fragment key={comic.id}>
-                        <ComicRow comic={comic} open={open} onToggle={() => toggle(comic.id)} onDelete={() => setTarget({ kind: 'comic', comic })} />
-                        {open &&
-                          comic.episodes.map((episode) => (
-                            <EpisodeRow key={episode.id} episode={episode} onDelete={() => setTarget({ kind: 'episode', comic, episode })} />
-                          ))}
-                        {open && comic.episodes.length === 0 && (
-                          <tr className={styles.episodeRow}>
-                            <td colSpan={3}>Епізодів ще немає.</td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ))}
-      </section>
+      <nav className={styles.tabs} aria-label="Розділи кабінету">
+        {CABINET_TABS.map(({ id, label }) => (
+          <Link key={id} to={cabinetTabPath(id)} className={styles.tab} aria-current={tab === id ? 'page' : undefined}>
+            {label}
+          </Link>
+        ))}
+      </nav>
+
+      {tab === 'stats' && <StatisticsTab />}
+      {tab === 'finance' && <FinanceTab />}
+      {tab === 'profile' && <ProfileTab />}
+      {tab === 'comics' && (
+        <section className={styles.section} aria-labelledby="my-comics">
+          <h2 id="my-comics" className={styles.sectionTitle}>
+            Мої комікси
+          </h2>
+          {comics.status === 'loading' && <p className={styles.empty} aria-busy="true">Завантаження…</p>}
+          {comics.status === 'error' && <ErrorMessage error={comics.error} onRetry={comics.retry} />}
+          {comics.status === 'success' &&
+            (list.length === 0 ? (
+              <p className={styles.empty}>Проєктів ще немає. Створіть перший, щоб додати до нього епізоди.</p>
+            ) : (
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <caption className="visually-hidden">Ваші проєкти та епізоди</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Проєкт / Епізод</th>
+                      <th scope="col">Статус</th>
+                      <th scope="col">Дії</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {list.map((comic) => {
+                      const open = !collapsed.has(comic.id)
+                      return (
+                        <Fragment key={comic.id}>
+                          <ComicRow comic={comic} open={open} onToggle={() => toggle(comic.id)} onDelete={() => setTarget({ kind: 'comic', comic })} />
+                          {open &&
+                            comic.episodes.map((episode) => (
+                              <EpisodeRow key={episode.id} episode={episode} onDelete={() => setTarget({ kind: 'episode', comic, episode })} />
+                            ))}
+                          {open && comic.episodes.length === 0 && (
+                            <tr className={styles.episodeRow}>
+                              <td colSpan={3}>Епізодів ще немає.</td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ))}
+        </section>
+      )}
 
       {target && (
         <ConfirmModal

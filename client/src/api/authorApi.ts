@@ -3,11 +3,15 @@ import type {
   AuthorComicDetail,
   AuthorComicsResponse,
   AuthorEpisodeDetail,
+  AuthorFinanceResponse,
+  AuthorProfileInput,
+  AuthorStatsResponse,
   ComicFields,
   DeleteResponse,
   EpisodeCreatedResponse,
   EpisodeFieldsInput,
   EpisodePatchInput,
+  OwnProfileDto,
   PageUploadResponse,
   PagesResponse,
   SubmitResponse,
@@ -19,6 +23,20 @@ import type { UploadOptions } from './upload.ts'
 type Progress = Pick<UploadOptions, 'onProgress' | 'signal'>
 
 export const activateAuthor = () => request<ActivateAuthorResponse>('/api/author/activate', { method: 'POST' })
+
+export const getAuthorStats = () => request<AuthorStatsResponse>('/api/author/stats')
+
+/** Days as YYYY-MM-DD; the server fills in the ones that are left out. */
+export function getAuthorFinance({ from, to }: { from?: string; to?: string }) {
+  const query = new URLSearchParams()
+  if (from) query.set('from', from)
+  if (to) query.set('to', to)
+  return request<AuthorFinanceResponse>(`/api/author/finance${query.size > 0 ? `?${query}` : ''}`)
+}
+
+export const getAuthorProfile = () => request<OwnProfileDto>('/api/author/profile')
+export const updateAuthorProfile = (changes: AuthorProfileInput) =>
+  request<OwnProfileDto>('/api/author/profile', { method: 'PATCH', body: changes })
 
 export const getAuthorComics = () => request<AuthorComicsResponse>('/api/author/comics')
 export const getAuthorComic = (comicId: number) => request<AuthorComicDetail>(`/api/author/comics/${comicId}`)
