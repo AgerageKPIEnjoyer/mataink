@@ -4,6 +4,8 @@
 (`shared/`), PostgreSQL 18 (`db/`). Вимоги: `docs/requirements.md`, модель даних: `docs/data-model.md`,
 опис API: `docs/api/openapi.yaml`.
 
+Запустити весь застосунок у Docker: розділ [«Розгортання»](#розгортання).
+
 ## Запуск для розробки
 
 Потрібні Node.js 24 LTS і Docker.
@@ -12,7 +14,8 @@
 cp .env.example .env          # PowerShell: Copy-Item .env.example .env
 npm install
 docker compose up -d --wait db storage mail
-npm run seed:media            # лише з тестовими даними: зображення для db/init/99_dev_seed.sql
+npm run seed:demo             # лише за потреби тестових даних (db/init/99_dev_seed.sql)
+npm run seed:media            # і зображень для них
 npm run dev -w server         # API: http://localhost:3000
 npm run dev -w client         # в іншому терміналі: http://localhost:5173
 ```
@@ -24,7 +27,225 @@ npm run dev -w client         # в іншому терміналі: http://local
 Журнал подій API пишеться в консоль і в `server/logs/app.log` (змінна `LOG_DIR`).
 
 За зворотним проксі (nginx) задайте `TRUST_PROXY=1`, інакше обмеження частоти запитів буде спільним для всіх
-відвідувачів. HTTPS забезпечує проксі; із `NODE_ENV=production` cookie токена оновлення передається лише через HTTPS.
+відвідувачів. HTTPS забезпечує проксі; із `NODE_ENV=production` cookie токена оновлення має позначку `Secure` (передається
+лише через HTTPS), якщо `COOKIE_SECURE` не задає іншого.
+
+## Розгортання
+
+Увесь застосунок запускається в Docker Compose: вебсервер nginx зі зібраним клієнтом, API, PostgreSQL, S3-сумісне
+сховище (SeaweedFS), поштова скринька для тестів (Mailpit) і служба резервних копій. Ця конфігурація — **локальна
+демонстрація на одному компʼютері**: HTTP, усі порти відкриті лише на `127.0.0.1`.
+
+### Що потрібно
+
+- Docker Desktop або Docker Engine з Compose щонайменше 2.20 (перевірено з 5.8); **4 ГБ памʼяті** для Docker.
+- Близько 3 ГБ на диску для образів і доступ до інтернету для першої збірки.
+- Вільні порти 8080, 8333, 5433, 1025, 8025 (інші можна задати в `.env`).
+- Node.js для запуску не потрібен; він потрібен лише для перевірки `npm run smoke`.
+
+### Налаштування
+
+```sh
+cp .env.example .env          # PowerShell: Copy-Item .env.example .env
+```
+
+Замініть у `.env` секрети. Кожен згенеруйте окремо:
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
+# без Node.js:
+docker run --rm node:24-slim node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
+```
+
+| Змінна | Секрет | Значення |
+|---|---|---|
+| `JWT_SECRET` | так | щонайменше 32 символи; приклад `dev-only-…` контейнер відхиляє |
+| `PAYMENT_WEBHOOK_SECRET` | так | так само |
+| `POSTGRES_PASSWORD` | так | лише латинські літери, цифри, `-`, `_` (потрапляє в адресу підключення). Діє **лише під час створення тому бази** |
+| `S3_SECRET_KEY` | так | ключ сховища |
+| `S3_ACCESS_KEY` | — | імʼя користувача сховища (обовʼязкове) |
+| `POSTGRES_USER`, `POSTGRES_DB`, `S3_BUCKET`, `S3_REGION` | — | типово `mataink`, `mataink`, `mataink`, `us-east-1` |
+| `PAYMENT_SANDBOX` | — | `true` вмикає тестові платежі; без цього поповнити баланс не можна |
+| `COOKIE_SECURE` | — | залиште порожнім (див. «Cookie та HTTPS») |
+| `WEB_PORT`, `S3_PORT`, `DB_PORT`, `SMTP_PORT`, `MAIL_UI_PORT` | — | порти на компʼютері: 8080, 8333, 5433, 1025, 8025 |
+| `S3_PUBLIC_ENDPOINT` | — | адреса зображень для браузера; порожнє = `http://localhost:<S3_PORT>` |
+| `DEV_ASSETS_DIR` | — | власні зображення для демо, напр. `./dev-assets`; порожнє = згенеровані заглушки |
+| `PG_POOL_MAX`, `PUBLISH_JOB_INTERVAL_SECONDS`, `ACCESS_TOKEN_TTL_SECONDS`, `REFRESH_TOKEN_TTL_SECONDS` | — | типові значення з `.env.example` |
+
+`NODE_ENV`, `PORT`, `TRUST_PROXY`, `LOG_DIR`, `DATABASE_URL`, `S3_ENDPOINT`, `S3_FORCE_PATH_STYLE` і
+`PAYMENT_WEBHOOK_BASE_URL` з `.env` призначені для `npm run dev`: контейнери задають власні значення. Зокрема тестовий
+платіжний шлюз надсилає webhook на `http://localhost:3000` усередині контейнера API.
+
+**Якщо `.env` уже є від розробки:** замініть `JWT_SECRET` і `PAYMENT_WEBHOOK_SECRET` (`npm run dev` працює з будь-якими),
+а `POSTGRES_PASSWORD` не змінюйте, бо том бази вже створений зі старим паролем.
+
+### Запуск, зупинка, оновлення
+
+```sh
+docker compose up --build -d                    # базовий режим
+docker compose --profile demo up --build -d     # демонстраційний режим (з тестовими даними)
+```
+
+Застосунок: <http://localhost:8080>. Перша збірка триває кілька хвилин.
+
+```sh
+docker compose --profile demo ps -a             # стан; init і demo-init мають бути Exited (0)
+docker compose logs -f server                   # журнал API (також: client, db, storage, backup)
+docker compose exec server tail -n 50 /app/logs/app.log   # файл журналу (ТЗ 4.5.2-02), зберігається в томі
+docker compose --profile demo stop              # зупинити
+docker compose --profile demo down              # видалити контейнери; дані в томах залишаються
+docker compose up --build -d                    # оновити після зміни коду
+```
+
+Після зміни SQL-скриптів у `db/init/` самої збірки недостатньо: вони виконуються лише для порожнього тому бази (див.
+«Скидання даних»).
+
+### Базовий і демонстраційний режими
+
+- **Базовий:** схема, жанри, пакети монет і обліковий запис модератора. Жодного контенту.
+- **Демонстраційний (`--profile demo`):** додатково `db/init/99_dev_seed.sql` і зображення для нього. Служба `demo-init`
+  додає дані лише в базу без коміксів, тому повторний запуск нічого не дублює. Додані дані залишаються в томі й тоді,
+  коли наступного разу стек запущено без профілю.
+
+Docker-стек і `npm run dev` користуються **тими самими томами**: дані розробки видно в застосунку з Docker і навпаки.
+
+**Власні зображення** (необовʼязково): покладіть їх у `dev-assets/` (структура — у розділі «Тестові медіафайли») і задайте
+`DEV_ASSETS_DIR=./dev-assets`. Без змінної каталог не потрібен і не створюється, а зображення генеруються. Задавайте
+змінну лише тоді, коли каталог існує (інакше Docker створить порожній, на Linux — власністю root). Щоб замінити вже
+завантажені заглушки: `docker compose run --rm demo-init node scripts/seed-media.mjs --force`.
+
+### Демонстраційні облікові записи
+
+Паролі опубліковані в репозиторії: **лише для локальної демонстрації.**
+
+| E-mail | Пароль | Хто це |
+|---|---|---|
+| `moderator@mataink.local` | `Moderator2026` | модератор Pedro (є і в базовому режимі) |
+| `emilia@mataink.local` | `Emilia2026` | авторка Emilia |
+| `reader@mataink.local` | `Reader2026` | читач із монетами та купленими епізодами |
+| `fan1@mataink.local` … `fan8@mataink.local` | `Reader2026` | читачі без монет |
+
+Усі, крім модератора, є лише в демонстраційному режимі.
+
+### Порти
+
+| Порт на `127.0.0.1` | Що це |
+|---|---|
+| 8080 | застосунок (nginx: клієнт і `/api`) |
+| 8333 | S3 API сховища; браузер завантажує звідси зображення за підписаними посиланнями (до 15 хв) |
+| 5433 | PostgreSQL (для розробки та тестів) |
+| 1025, 8025 | SMTP і вебінтерфейс Mailpit |
+
+API (3000) і внутрішні порти сховища (filer 8888, master 9333) назовні не відкриті. Контейнер nginx не входить у мережу
+сховища й не може звернутися до нього.
+
+### Cookie та HTTPS
+
+Стек працює через HTTP. ТЗ (4.2.2-02) вимагає HTTPS, тому в справжньому розгортанні TLS має завершуватися на зворотному
+проксі перед nginx. Тоді також потрібні: HTTPS-адреса сховища в `S3_PUBLIC_ENDPOINT` (інакше браузер заблокує
+зображення), `TRUST_PROXY: "2"` у `docker-compose.yml` (два проксі) і нові паролі, зокрема хеш модератора в
+`db/init/03_moderator.sql`.
+
+Cookie токена оновлення за `NODE_ENV=production` має позначку `Secure`. Edge, Chrome і Firefox приймають таку cookie з
+`http://localhost` (перевірено в Edge), Safari — ні.
+
+**Як перевірити:** увійдіть на <http://localhost:8080> і натисніть F5. Якщо ви залишилися в обліковому записі, усе
+гаразд. Якщо після перезавантаження знову видно «Увійти», задайте в `.env` `COOKIE_SECURE=false` і виконайте
+`docker compose up -d`. На сервері, доступному іншим людям, `false` не використовуйте.
+
+### Резервні копії (ТЗ 4.2.3-01)
+
+Служба `backup` щогодини перевіряє, чи є копія, молодша за добу; якщо немає — робить `pg_dump`. Зберігаються 7
+найновіших у томі `mataink_backups`. Перша копія створюється одразу після першого запуску (у демонстраційному режимі —
+можливо, ще до появи тестових даних, тож зробіть копію вручну).
+
+```sh
+docker compose run --rm backup once                 # копія зараз
+docker compose exec backup ls -l /backups           # список
+docker compose cp backup:/backups/<файл>.dump .     # скопіювати на компʼютер (не комітити)
+```
+
+Перевірити копію, не чіпаючи робочу базу:
+
+```sh
+docker compose exec backup createdb mataink_restore
+docker compose exec backup pg_restore --exit-on-error -d mataink_restore /backups/<файл>.dump
+docker compose exec db psql -U mataink -d mataink_restore -c "SELECT count(*) FROM comic;"
+docker compose exec backup dropdb mataink_restore
+```
+
+Відновити робочу базу. **Деструктивно: усі зміни після копії буде втрачено.**
+
+```sh
+docker compose stop server
+docker compose exec backup dropdb --force mataink
+docker compose exec backup createdb mataink
+docker compose exec backup pg_restore --exit-on-error -d mataink /backups/<файл>.dump
+docker compose start server
+```
+
+Копіюється **лише база даних**. Файли зображень у сховищі не копіюються, тому після відновлення старої копії частина
+зображень, видалених пізніше, буде відсутня. Том із копіями лежить на тому самому диску: важливі копії переносьте деінде.
+Якщо `POSTGRES_USER` або `POSTGRES_DB` змінені, підставте їх замість `mataink`.
+
+### Скидання даних
+
+Томи: `mataink_db_data` (база), `mataink_storage_data` (файли), `mataink_server_logs` (журнали), `mataink_backups`
+(копії), `mataink_no_dev_assets` (завжди порожній).
+
+```sh
+# ДЕСТРУКТИВНО: видаляє ВСІ томи, разом із даними розробки та резервними копіями
+docker compose --profile demo down -v
+
+# ДЕСТРУКТИВНО: видаляє лише базу даних (файли й копії залишаються)
+docker compose rm -sf db
+docker volume rm mataink_db_data
+docker compose --profile demo up -d
+```
+
+### Перевірка запущеного стеку
+
+Потрібні Node.js 24, демонстраційний режим і `PAYMENT_SANDBOX=true`.
+
+```sh
+npm run sample:cbz                 # один раз: архів, який завантажує перевірка
+npm run smoke -- --confirm         # або змінна SMOKE_CONFIRM=1
+```
+
+**Перевірка змінює дані:** щоразу додає проєкт (наприкінці прихований, але лишається в базі), записи аудиту модерації,
+купівлю, сповіщення та поповнення балансу `reader@`. Не запускайте її на даних, які збираєтеся показувати. Без
+`--confirm` вона нічого не робить. Інша адреса: `--base http://localhost:<порт>`. Кілька запусків поспіль впираються в
+обмеження частоти (вхід, поповнення): перезапустіть `server`.
+
+Перевіряється: здоровʼя API через nginx, SPA та кешування, заголовки безпеки, закриті порти 8888 і 9333, відмови 413 і
+401, вхід і cookie, каталог, підписане й підроблене посилання, безкоштовний і платний епізоди, завантаження CBZ,
+подання, вердикт модератора, тестове поповнення та купівля.
+
+### Відомі обмеження
+
+- Немає HTTPS; доступ лише з цього компʼютера (адреси зображень містять `localhost`).
+- Платежі тільки тестові: результат обирає сам покупець.
+- Обмеження частоти запитів — у памʼяті API й обнуляються з перезапуском. За Docker усі браузери цього компʼютера мають
+  для API одну IP-адресу, тож ліміт у них спільний.
+- E-mail ще не надсилається: скринька Mailpit порожня.
+- Один екземпляр API. Перевірка `/api/health` не звертається до бази: контейнер `server` може бути `healthy`, коли база
+  недоступна.
+- Swagger UI та pgAdmin у стек не входять.
+- Резервні копії охоплюють лише базу даних.
+
+### Типові проблеми
+
+| Симптом | Причина та рішення |
+|---|---|
+| `required variable … is missing a value: set … in .env` | немає `.env` або в ньому не задано названу змінну |
+| `dependency failed to start: container mataink-server-1 is unhealthy`, у `docker compose logs server`: `… must not be the development example value in production` | замініть секрет `dev-only-…` у `.env` і запустіть ще раз |
+| API відповідає помилками, у журналі `password authentication failed for user "mataink"` | `POSTGRES_PASSWORD` змінено після створення тому. Поверніть старий пароль або змініть його в базі: `docker compose exec db psql -U mataink -c "ALTER USER mataink PASSWORD '<новий>'"` |
+| `Bind for 127.0.0.1:… failed: port is already allocated` | порт зайнятий іншою програмою: задайте інший (`WEB_PORT`, `S3_PORT`, `DB_PORT`, …) |
+| Каталог порожній у демонстраційному режимі | перевірте `docker compose --profile demo ps -a` і `… logs demo-init`: помилка `demo-init` не зупиняє запуск, а лише дає попередження |
+| Каталог є, а зображень немає | порт у `S3_PUBLIC_ENDPOINT` не збігається з `S3_PORT`, або порт сховища недоступний браузеру |
+| Після F5 знову «Увійти» | див. «Cookie та HTTPS» |
+| «Забагато запитів. Спробуйте пізніше» під час частих перевірок | `docker compose restart server` |
+| Збірка `db` не може завантажити словник | потрібен доступ до `raw.githubusercontent.com` |
 
 ## Перевірки
 
@@ -47,7 +268,8 @@ npm run test:storage          # потрібен контейнер storage
 docker compose rm -sf db
 docker volume rm mataink_db_data
 docker compose up -d --wait db
-npm run seed:media            # завантажує зображення тестових даних у сховище (можна повторювати)
+npm run seed:demo             # тестові дані (самі вони не завантажуються)
+npm run seed:media            # їхні зображення у сховище (можна повторювати)
 ```
 
 | Скрипт | Вміст |
@@ -57,8 +279,9 @@ npm run seed:media            # завантажує зображення тес
 | `03_moderator.sql` | службовий обліковий запис модератора |
 | `99_dev_seed.sql` | **лише для розробки:** тестові комікси, епізоди, оцінки, вподобання, купівлі |
 
-`99_dev_seed.sql` не додає модератора Pedro: його створює `03_moderator.sql`. Оскільки виконуються всі файли каталогу,
-у справжньому розгортанні `99_dev_seed.sql` монтувати не слід.
+`99_dev_seed.sql` не додає модератора Pedro: його створює `03_moderator.sql`. `docker-compose.yml` підключає до бази
+лише скрипти `01`–`03`; тестові дані завантажує окремо `npm run seed:demo` або профіль `demo` (і лише в базу без
+коміксів).
 
 ## Монети й тестові платежі
 
