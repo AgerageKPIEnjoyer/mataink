@@ -1,6 +1,7 @@
 import { createApp } from './app.js'
 import { loadConfig } from './config/env.js'
 import { loadStorageConfig } from './config/storage.js'
+import { createOutageTracker } from './db/outageTracker.js'
 import { createPool, startPool } from './db/pool.js'
 import { createTransactionRunner } from './db/transaction.js'
 import { createSmtpMailClient } from './integrations/mail/mailClient.js'
@@ -18,7 +19,8 @@ import { createStorageService } from './services/storageService.js'
 
 const config = loadConfig()
 const logger = createLogger(config.logDir)
-const pool = createPool(config.databaseUrl, logger, config.dbPoolMax)
+const dbOutage = createOutageTracker()
+const pool = createPool(config.databaseUrl, logger, config.dbPoolMax, dbOutage)
 const storage = createStorageClient(loadStorageConfig())
 
 if (config.payment.sandbox) {
@@ -34,7 +36,7 @@ const server = createApp({ config, pool, logger, storage }).listen(config.port, 
 // Node gives a whole request 5 minutes by default. A 200 MB archive over a slow uplink needs longer; the size limits
 // and the rate limits are what bound an upload, not this timer.
 server.requestTimeout = 30 * 60_000
-void startPool(pool, config.dbPoolMax, logger)
+void startPool(pool, config.dbPoolMax, logger, dbOutage)
 
 // Background jobs run in this process. They are started here and not in createApp, so tests have no timers.
 const users = createUserRepository(pool)

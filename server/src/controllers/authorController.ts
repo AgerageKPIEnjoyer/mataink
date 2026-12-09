@@ -18,8 +18,10 @@ import {
 } from '@mataink/shared'
 import { unauthorizedError, validationError } from '../errors.js'
 import { requireRole } from '../middleware/auth.js'
-import { readMultipart } from '../middleware/multipart.js'
+import type { Logger } from '../logger.js'
 import type { MultipartSpec, ParsedForm } from '../middleware/multipart.js'
+import { readUpload } from '../middleware/uploadAudit.js'
+import type { UploadKind } from '../middleware/uploadAudit.js'
 import type { createRateLimiters } from '../middleware/rateLimit.js'
 import type { CatalogService } from '../services/catalogService.js'
 import type { ModerationService } from '../services/moderationService.js'
@@ -36,6 +38,7 @@ export interface AuthorControllerDependencies {
   requireAuth: RequestHandler
   requireAuthor: RequestHandler
   rateLimiters: ReturnType<typeof createRateLimiters>
+  logger: Logger
   /** Where uploaded archives wait while they are checked. Always the system's temporary directory outside tests. */
   uploadTmpDir?: string
 }
@@ -66,6 +69,7 @@ export function createAuthorController({
   requireAuth,
   requireAuthor,
   rateLimiters,
+  logger,
   uploadTmpDir = tmpdir(),
 }: AuthorControllerDependencies): Router {
   const router = Router()
@@ -98,9 +102,14 @@ export function createAuthorController({
     tmpDir: uploadTmpDir,
   }
 
-  /** Reads a form, hands it to `work`, and removes its temporary file whatever happens. */
-  async function withForm<T>(req: Request, spec: MultipartSpec, work: (form: ParsedForm) => Promise<T>): Promise<T> {
-    const form = await readMultipart(req, spec)
+  /** Reads a form, hands it to `work`, and removes its temporary file whatever happens. A refusal to read it is logged. */
+  async function withForm<T>(
+    req: Request,
+    spec: MultipartSpec,
+    upload: { userId: number; kind: UploadKind },
+    work: (form: ParsedForm) => Promise<T>,
+  ): Promise<T> {
+    const form = await readUpload(logger, req, spec, upload.userId, upload.kind)
     try {
       return await work(form)
     } finally {
@@ -156,7 +165,7 @@ export function createAuthorController({
 
   router.post('/comics', rateLimiters.upload, async (req, res) => {
     const { userId } = userOf(req)
-    const id = await withForm(req, comicForm(true), (form) => {
+    const id = await withForm(req, comicForm(true), { userId, kind: 'cover' }, (form) => {
       const fields = readComicFields(form)
       if (form.file?.kind !== 'memory') {
         throw validationError({ cover: MEDIA_MESSAGES.fileRequired })
@@ -169,7 +178,7 @@ export function createAuthorController({
   router.patch('/comics/:id', rateLimiters.upload, async (req, res) => {
     const { userId } = userOf(req)
     const comicId = parseId(req.params.id)
-    await withForm(req, comicForm(false), (form) => {
+    await withForm(req, comicForm(false), { userId, kind: 'cover' }, (form) => {
       const fields = readComicFields(form)
       return catalog.updateComic(userId, comicId, fields, form.file?.kind === 'memory' ? form.file.bytes : null)
     })
@@ -222,7 +231,7 @@ export function createAuthorController({
     const { userId } = userOf(req)
     const episodeId = parseId(req.params.id)
     await catalog.checkUploadTarget(userId, episodeId)
-    await withForm(req, imageForm('preview', PREVIEW_MAX_BYTES, MEDIA_MESSAGES.previewTooLarge), (form) =>
+    await withForm(req, imageForm('preview', PREVIEW_MAX_BYTES, MEDIA_MESSAGES.previewTooLarge), { userId, kind: 'preview' }, (form) =>
       catalog.setPreview(userId, episodeId, (form.file as { bytes: Buffer }).bytes),
     )
     res.status(204).end()
@@ -232,7 +241,7 @@ export function createAuthorController({
     const { userId } = userOf(req)
     const episodeId = parseId(req.params.id)
     await catalog.checkUploadTarget(userId, episodeId)
-    const uploaded = await withForm(req, imageForm('image', PAGE_MAX_BYTES, MEDIA_MESSAGES.pageTooLarge), (form) =>
+    const uploaded = await withForm(req, imageForm('image', PAGE_MAX_BYTES, MEDIA_MESSAGES.pageTooLarge), { userId, kind: 'page' }, (form) =>
       catalog.appendPage(userId, episodeId, (form.file as { bytes: Buffer }).bytes),
     )
     res.status(201).json(uploaded)
@@ -242,7 +251,7 @@ export function createAuthorController({
     const { userId } = userOf(req)
     const episodeId = parseId(req.params.id)
     await catalog.checkUploadTarget(userId, episodeId)
-    const pages = await withForm(req, archiveForm, (form) =>
+    const pages = await withForm(req, archiveForm, { userId, kind: 'archive' }, (form) =>
       catalog.replaceFromArchive(userId, episodeId, (form.file as { path: string }).path),
     )
     res.json(pages)

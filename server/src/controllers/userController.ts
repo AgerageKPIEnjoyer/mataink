@@ -5,8 +5,9 @@ import { Router } from 'express'
 import type { Request, RequestHandler } from 'express'
 import { AVATAR_MAX_BYTES, MEDIA_MESSAGES, notificationListQuerySchema, profileUpdateSchema } from '@mataink/shared'
 import { unauthorizedError, validationError } from '../errors.js'
-import { readMultipart } from '../middleware/multipart.js'
+import type { Logger } from '../logger.js'
 import type { MultipartSpec } from '../middleware/multipart.js'
+import { readUpload } from '../middleware/uploadAudit.js'
 import type { createRateLimiters } from '../middleware/rateLimit.js'
 import type { NotificationService } from '../services/notificationService.js'
 import type { SecurityService } from '../services/securityService.js'
@@ -17,6 +18,7 @@ export interface ProfileControllerDependencies {
   security: SecurityService
   requireAuth: RequestHandler
   rateLimiters: ReturnType<typeof createRateLimiters>
+  logger: Logger
   uploadTmpDir?: string
 }
 
@@ -32,6 +34,7 @@ export function createProfileController({
   security,
   requireAuth,
   rateLimiters,
+  logger,
   uploadTmpDir = tmpdir(),
 }: ProfileControllerDependencies): Router {
   const router = Router()
@@ -61,7 +64,7 @@ export function createProfileController({
 
   router.put('/avatar', rateLimiters.write, async (req, res) => {
     const userId = userIdOf(req)
-    const form = await readMultipart(req, avatarForm)
+    const form = await readUpload(logger, req, avatarForm, userId, 'avatar')
     try {
       if (form.file?.kind !== 'memory') {
         throw validationError({ avatar: MEDIA_MESSAGES.fileRequired })

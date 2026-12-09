@@ -123,6 +123,7 @@ export function createApp({
       security,
       requireAuth: createRequireAuth(accessTokens),
       rateLimiters,
+      logger,
       uploadTmpDir,
     }),
   )
@@ -151,6 +152,7 @@ export function createApp({
       requireAuth,
       requireAuthor: requireAuthor((userId) => security.isAuthor(userId)),
       rateLimiters,
+      logger,
       uploadTmpDir,
     }),
   )
