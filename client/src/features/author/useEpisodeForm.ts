@@ -43,7 +43,10 @@ export function useEpisodeForm(comicId: number, episode: AuthorEpisodeDetail | n
 
   /** Validates and saves. Returns the id of the episode, or null when something must be fixed first. */
   async function save(): Promise<number | null> {
-    const { errors: found, request } = validateEpisode(values, episode?.publishAt ?? null)
+    const { errors: found, request } = validateEpisode(values, {
+      storedPublishAt: episode?.publishAt ?? null,
+      priceOnly: mode === 'price_only',
+    })
     setErrors(found)
     setFormError(null)
     if (!request) return null

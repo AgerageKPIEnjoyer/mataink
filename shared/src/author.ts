@@ -86,6 +86,40 @@ export type EpisodePatchInput = z.input<typeof episodePatchSchema>
 export const isPublishAtInPast = (publishAt: string, now: number = Date.now()): boolean =>
   Date.parse(publishAt) < now - PUBLISH_AT_TOLERANCE_MS
 
+/** How far ahead a publication date may be set: this many calendar months from now. */
+export const PUBLISH_AT_MAX_MONTHS = 6
+
+/**
+ * `from` plus whole calendar months, in UTC (the client and the server must agree on the instant). A day that the
+ * target month does not have becomes its last day: 31 August + 6 months is 28 (or 29) February, not 3 March.
+ */
+export function addCalendarMonths(from: number, months: number): number {
+  const date = new Date(from)
+  const day = date.getUTCDate()
+  date.setUTCDate(1)
+  date.setUTCMonth(date.getUTCMonth() + months)
+  const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate()
+  date.setUTCDate(Math.min(day, lastDay))
+  return date.getTime()
+}
+
+/** The latest instant a publication date may have right now (ms since the epoch). */
+export const publishAtLimit = (now: number = Date.now()): number => addCalendarMonths(now, PUBLISH_AT_MAX_MONTHS)
+
+/** True when the time is more than six months ahead (the same small clock difference is forgiven). */
+export const isPublishAtTooFar = (publishAt: string, now: number = Date.now()): boolean =>
+  Date.parse(publishAt) > publishAtLimit(now) + PUBLISH_AT_TOLERANCE_MS
+
+/**
+ * The reason a date that is being SET now is not acceptable, or null. A date that an episode has already is not
+ * checked again: it may have passed since it was typed (the episode is published or waits for the publication job).
+ */
+export function publishAtProblem(publishAt: string, now: number = Date.now()): string | null {
+  if (isPublishAtInPast(publishAt, now)) return CONTENT_MESSAGES.publishAtPast
+  if (isPublishAtTooFar(publishAt, now)) return CONTENT_MESSAGES.publishAtTooFar
+  return null
+}
+
 // --- Response shapes --------------------------------------------------------------------------------------------
 
 /** The last answer of the moderator, shown to the author with the comment (ТЗ 4.5.2-03). */

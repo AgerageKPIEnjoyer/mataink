@@ -5,7 +5,7 @@
 // Files are checked and stored OUTSIDE database transactions (a transfer must not hold one of the five connections);
 // the rows are then written in a short transaction under the comic/episode locks, and objects uploaded for a request
 // that did not make it into the database are removed again.
-import { checkEpisodeAccess, CONTENT_MESSAGES, isPublishAtInPast, MAX_EPISODE_PAGES } from '@mataink/shared'
+import { checkEpisodeAccess, CONTENT_MESSAGES, MAX_EPISODE_PAGES, publishAtProblem } from '@mataink/shared'
 import type {
   AuthorComicDetail,
   AuthorComicItem,
@@ -253,8 +253,9 @@ export function createCatalogAuthoring({ comics, storage, runInTransaction, logg
       comicId: number,
       input: { title: string; accessType: 'free' | 'paid'; price: number | null; publishAt: string | null },
     ): Promise<EpisodeCreatedResponse> {
-      if (input.publishAt && isPublishAtInPast(input.publishAt)) {
-        throw validationError({ publishAt: CONTENT_MESSAGES.publishAtPast })
+      const dateProblem = input.publishAt ? publishAtProblem(input.publishAt) : null
+      if (dateProblem) {
+        throw validationError({ publishAt: dateProblem })
       }
       return runInTransaction(async (tx) => {
         if (!(await comics.lockOwnComic(ownerId, comicId, tx))) {
@@ -317,9 +318,10 @@ export function createCatalogAuthoring({ comics, storage, runInTransaction, logg
         if (mode === 'price_only' && (titleChanged || publishAtChanged)) {
           throw lockedEpisodeError(episode.status)
         }
-        // A date that was valid when it was typed and has passed since is only rejected when it is being set now.
-        if (publishAtChanged && nextPublishAt && isPublishAtInPast(nextPublishAt)) {
-          throw validationError({ publishAt: CONTENT_MESSAGES.publishAtPast })
+        // A date that was valid when it was typed and has passed since is only checked when it is being set now.
+        const dateProblem = publishAtChanged && nextPublishAt ? publishAtProblem(nextPublishAt) : null
+        if (dateProblem) {
+          throw validationError({ publishAt: dateProblem })
         }
 
         const access = patch.accessType ?? episode.access

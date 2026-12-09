@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { emptyEpisode, isoToLocal, localToIso, parsePrice, toEpisodeRequest, validateEpisode } from './episodeForm.ts'
+import { CONTENT_MESSAGES, publishAtLimit } from '@mataink/shared'
+import { emptyEpisode, isoToLocal, localToIso, parsePrice, publishAtMaxLocal, toEpisodeRequest, validateEpisode } from './episodeForm.ts'
 import { canAddCredit, emptyProject, toggleGenre, validateCover, validateProject } from './projectForm.ts'
 import type { ProjectValues } from './projectForm.ts'
 
@@ -117,9 +118,107 @@ describe('the episode form', () => {
   it('accepts a stored date in the past while it is unchanged', () => {
     const stored = '2020-01-01T10:00:00.000Z'
     const values = { ...emptyEpisode(), title: 'A', publishAt: isoToLocal(stored) }
-    expect(validateEpisode(values, stored).errors).toEqual({})
-    expect(validateEpisode(values, null).errors.publishAt).toBeDefined()
-    expect(validateEpisode(values, '2020-01-02T10:00:00.000Z').errors.publishAt).toBeDefined()
+    expect(validateEpisode(values, { storedPublishAt: stored }).errors).toEqual({})
+    expect(validateEpisode(values, { storedPublishAt: null }).errors.publishAt).toBe(CONTENT_MESSAGES.publishAtPast)
+    expect(validateEpisode(values, { storedPublishAt: '2020-01-02T10:00:00.000Z' }).errors.publishAt).toBe(
+      CONTENT_MESSAGES.publishAtPast,
+    )
+  })
+
+  it('sends the stored date exactly as it is when the field was not touched (seconds survive the minute-wide field)', () => {
+    const stored = '2020-01-01T10:00:17.421Z'
+    const values = { ...emptyEpisode(), title: 'A', publishAt: isoToLocal(stored) }
+    const { errors, request } = validateEpisode(values, { storedPublishAt: stored })
+    expect(errors).toEqual({})
+    expect(request?.publishAt).toBe(stored)
+  })
+
+  describe('the limit of six calendar months', () => {
+    const NOW = Date.parse('2026-12-09T10:00:00.000Z')
+    const MINUTE = 60_000
+    const limit = publishAtLimit(NOW)
+    const check = (iso: string) => validateEpisode({ ...emptyEpisode(), title: 'A', publishAt: isoToLocal(iso) }, { now: NOW })
+
+    it('is the same calendar day six months ahead', () => {
+      expect(new Date(limit).toISOString()).toBe('2027-06-09T10:00:00.000Z')
+    })
+
+    it('accepts a date just inside the limit', () => {
+      expect(check(new Date(limit - 60 * MINUTE).toISOString()).errors).toEqual({})
+      expect(check(new Date(NOW + 60 * MINUTE).toISOString()).errors).toEqual({})
+    })
+
+    it('refuses a date just outside the limit, with the Ukrainian message', () => {
+      const { errors, request } = check(new Date(limit + 60 * MINUTE).toISOString())
+      expect(errors.publishAt).toBe(CONTENT_MESSAGES.publishAtTooFar)
+      expect(errors.publishAt).toMatch(/6 місяців/)
+      expect(request).toBeNull()
+    })
+
+    it('refuses the year 5203 and a typed year that cannot be a date', () => {
+      expect(check('5203-01-01T10:00:00.000Z').errors.publishAt).toBe(CONTENT_MESSAGES.publishAtTooFar)
+      expect(validateEpisode({ ...emptyEpisode(), title: 'A', publishAt: '5203-01-01T10:00' }, { now: NOW }).errors.publishAt).toBe(
+        CONTENT_MESSAGES.publishAtTooFar,
+      )
+      expect(validateEpisode({ ...emptyEpisode(), title: 'A', publishAt: '275760-09-13T00:00' }, { now: NOW }).errors.publishAt).toBe(
+        CONTENT_MESSAGES.publishAtInvalid,
+      )
+    })
+
+    it('does not hold a stored date beyond the limit against an unchanged field, but refuses a changed one', () => {
+      const stored = '2031-03-01T00:00:00.000Z'
+      const same = { ...emptyEpisode(), title: 'A', publishAt: isoToLocal(stored) }
+      expect(validateEpisode(same, { storedPublishAt: stored, now: NOW }).errors).toEqual({})
+      const moved = { ...same, publishAt: isoToLocal('2031-03-02T00:00:00.000Z') }
+      expect(validateEpisode(moved, { storedPublishAt: stored, now: NOW }).errors.publishAt).toBe(CONTENT_MESSAGES.publishAtTooFar)
+    })
+
+    it('offers the same limit to the date picker', () => {
+      expect(publishAtMaxLocal(NOW)).toBe(isoToLocal('2027-06-09T10:00:00.000Z'))
+    })
+  })
+
+  describe('an approved or published episode (only the price can change)', () => {
+    // The date has passed since it was typed, and it has seconds: the field shows only the minute.
+    const stored = '2020-01-01T10:00:17.421Z'
+    const published = { ...emptyEpisode(), title: 'Old title', accessType: 'paid' as const, price: '25', publishAt: isoToLocal(stored) }
+
+    it('accepts a new price and does not look at the date', () => {
+      const { errors, request } = validateEpisode(published, { storedPublishAt: stored, priceOnly: true })
+      expect(errors).toEqual({})
+      expect(request).toMatchObject({ accessType: 'paid', price: 25, publishAt: stored })
+    })
+
+    it('does not look at the date even when the field text has drifted from the stored value', () => {
+      const drifted = { ...published, publishAt: '2020-01-01T10:00' }
+      expect(validateEpisode(drifted, { storedPublishAt: '2020-01-01T10:00:59.000Z', priceOnly: true }).errors).toEqual({})
+      expect(validateEpisode({ ...published, publishAt: 'garbage' }, { storedPublishAt: stored, priceOnly: true }).errors).toEqual({})
+    })
+
+    it('does not look at the title either', () => {
+      expect(validateEpisode({ ...published, title: '' }, { storedPublishAt: stored, priceOnly: true }).errors).toEqual({})
+    })
+
+    it('still checks the price', () => {
+      for (const price of ['', '0', '101', '1.5', 'x']) {
+        const { errors, request } = validateEpisode({ ...published, price }, { storedPublishAt: stored, priceOnly: true })
+        expect(errors.price, price).toBeDefined()
+        expect(request).toBeNull()
+      }
+      expect(validateEpisode({ ...published, accessType: 'free', price: '' }, { storedPublishAt: stored, priceOnly: true }).errors).toEqual({})
+    })
+
+    it('does not refuse an approved episode whose date has just passed', () => {
+      const justPassed = new Date(Date.now() - 30_000).toISOString()
+      const values = { ...published, publishAt: isoToLocal(justPassed) }
+      expect(validateEpisode(values, { storedPublishAt: justPassed, priceOnly: true }).errors).toEqual({})
+    })
+  })
+
+  it('refuses a CHANGED date in the past while the stored one is accepted unchanged (a draft)', () => {
+    const stored = '2020-01-01T10:00:00.000Z'
+    const changed = { ...emptyEpisode(), title: 'A', publishAt: isoToLocal('2020-02-02T10:00:00.000Z') }
+    expect(validateEpisode(changed, { storedPublishAt: stored }).errors.publishAt).toBe(CONTENT_MESSAGES.publishAtPast)
   })
 
   it('keeps the date through the round trip between the field and the request', () => {

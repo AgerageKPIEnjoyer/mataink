@@ -1,5 +1,5 @@
 // The episode form: values, conversion of the date and the price, and the rules (shared with the server).
-import { CONTENT_MESSAGES, episodeFieldsSchema, isPublishAtInPast, titleSchema } from '@mataink/shared'
+import { checkEpisodeAccess, CONTENT_MESSAGES, episodeFieldsSchema, publishAtLimit, publishAtProblem, titleSchema } from '@mataink/shared'
 import type { EpisodeAccess, EpisodeFieldsInput } from '@mataink/shared'
 
 export interface EpisodeValues {
@@ -48,17 +48,36 @@ export function toEpisodeRequest(values: EpisodeValues): EpisodeFieldsInput {
   }
 }
 
+export interface EpisodeCheckContext {
+  /** The date the episode has now, when it exists already (null: it has none). */
+  storedPublishAt?: string | null
+  /** True once the episode is approved or published: only the price can change, so only the price is checked. */
+  priceOnly?: boolean
+  now?: number
+}
+
 /**
- * `storedPublishAt` is the date the episode already has: it may lie in the past (it was fine when it was typed) and is
- * accepted as long as it is not changed.
+ * Checks the form like the server does. The date is checked only when it is being CHANGED:
+ *  - the field shows the stored date to the minute, so a field that still shows it is untouched, and then the stored
+ *    value goes on exactly as it is (with its seconds); it may have passed since it was typed;
+ *  - for an approved or published episode only the price is looked at (the date and the title are not editable).
  */
 export function validateEpisode(
   values: EpisodeValues,
-  storedPublishAt: string | null = null,
+  { storedPublishAt = null, priceOnly = false, now = Date.now() }: EpisodeCheckContext = {},
 ): { errors: EpisodeErrors; request: EpisodeFieldsInput | null } {
   const request = toEpisodeRequest(values)
-  const result = episodeFieldsSchema.safeParse(request)
+  const untouched = storedPublishAt !== null && values.publishAt === isoToLocal(storedPublishAt)
+  if (untouched || priceOnly) request.publishAt = storedPublishAt
   const errors: EpisodeErrors = {}
+
+  if (priceOnly) {
+    const problem = checkEpisodeAccess(values.accessType, request.price)
+    if (problem) errors[values.accessType === 'free' ? 'accessType' : 'price'] = problem
+    return { errors, request: problem ? null : request }
+  }
+
+  const result = episodeFieldsSchema.safeParse(request)
   if (!result.success) {
     for (const issue of result.error.issues) {
       const field = issue.path[0]
@@ -71,13 +90,15 @@ export function validateEpisode(
   if (values.publishAt.trim() !== '' && request.publishAt === null) {
     errors.publishAt = CONTENT_MESSAGES.publishAtInvalid
   }
-  const publishAt = request.publishAt
-  const unchanged = publishAt !== null && publishAt !== undefined && Date.parse(publishAt) === Date.parse(storedPublishAt ?? '')
-  if (publishAt && !unchanged && !errors.publishAt && isPublishAtInPast(publishAt)) {
-    errors.publishAt = CONTENT_MESSAGES.publishAtPast
+  if (request.publishAt && !untouched && !errors.publishAt) {
+    const problem = publishAtProblem(request.publishAt, now)
+    if (problem) errors.publishAt = problem
   }
   return { errors, request: Object.keys(errors).length === 0 ? request : null }
 }
+
+/** The latest date the picker offers (six calendar months from now), as the value of datetime-local. */
+export const publishAtMaxLocal = (now: number = Date.now()): string => isoToLocal(new Date(publishAtLimit(now)).toISOString())
 
 export const validateEpisodeTitle = (title: string): string | null => {
   const result = titleSchema.safeParse(title)
