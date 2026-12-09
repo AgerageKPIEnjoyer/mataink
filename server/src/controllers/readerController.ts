@@ -59,6 +59,29 @@ export function createReaderController({
     res.json(await reader.clearRating(userIdOf(req), parseId(req.params.comicId)))
   })
 
+  // The reader's like of an episode; the same rules of access as for the rating.
+  router.put(
+    '/comics/:comicId/episodes/:number/like',
+    noStore,
+    requireAuth,
+    requireRole('reader'),
+    rateLimiters.write,
+    async (req, res) => {
+      res.json(await reader.likeEpisode(userIdOf(req), parseId(req.params.comicId), parseId(req.params.number)))
+    },
+  )
+
+  router.delete(
+    '/comics/:comicId/episodes/:number/like',
+    noStore,
+    requireAuth,
+    requireRole('reader'),
+    rateLimiters.write,
+    async (req, res) => {
+      res.json(await reader.unlikeEpisode(userIdOf(req), parseId(req.params.comicId), parseId(req.params.number)))
+    },
+  )
+
   return router
 }
 

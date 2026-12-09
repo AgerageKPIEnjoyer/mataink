@@ -6,12 +6,14 @@ import type {
   EpisodeMeta,
   EpisodeReadResponse,
   LibraryStateResponse,
+  LikeAccess,
+  LikeResponse,
   LockReason,
   PurchaseListResponse,
   RatingResponse,
   ViewResponse,
 } from '@mataink/shared'
-import { notFoundError, ownComicRatingError } from '../errors.js'
+import { likePurchaseRequiredError, notFoundError, ownComicRatingError, ownEpisodeLikeError } from '../errors.js'
 import type { ComicRepository, EpisodeReadingRow } from '../repositories/comicRepository.js'
 import { toComicListItems } from './catalogService.js'
 import type { StorageService } from './storageService.js'
@@ -25,6 +27,17 @@ export interface ReaderServiceDependencies {
 /** Free episodes are open to everybody; a paid one only to the user who bought it and to the comic's own author. */
 const canRead = (episode: EpisodeReadingRow, auth: AuthContext | undefined): boolean =>
   episode.access === 'free' || episode.purchased || episode.ownerId === auth?.userId
+
+/**
+ * What the reader page offers for liking. A guest is offered it on an episode he can read (the click leads to the login).
+ * A moderator is not a reader (ТЗ 4.1.2-23), and a locked episode cannot be liked.
+ */
+function likeAccessOf(episode: EpisodeReadingRow, auth: AuthContext | undefined): LikeAccess {
+  if (auth?.role === 'moderator' || !canRead(episode, auth)) {
+    return 'unavailable'
+  }
+  return episode.ownerId === auth?.userId ? 'own_episode' : 'open'
+}
 
 function lockReason(auth: AuthContext | undefined): LockReason {
   if (!auth) {
@@ -61,6 +74,10 @@ export function createReaderService({ comics, storage }: ReaderServiceDependenci
         price: episode.price,
         prevNumber: episode.prevNumber,
         nextNumber: episode.nextNumber,
+        likesCount: episode.likesCount,
+        // Only a reader has likes (ТЗ 4.1.2-23).
+        liked: auth?.role === 'reader' && episode.liked,
+        likeAccess: likeAccessOf(episode, auth),
       }
       if (!canRead(episode, auth)) {
         // No page keys are read and no page links are made for a locked episode; only their number is shown.
@@ -176,6 +193,41 @@ export function createReaderService({ comics, storage }: ReaderServiceDependenci
         throw notFoundError()
       }
       return comics.findRatingSummary(userId, comicId)
+    },
+
+    /**
+     * Likes an episode (one like per reader, ТЗ 4.1.5-08). The episode must be visible to the reader (a hidden one
+     * only to its buyers; anything else is the same 404), readable by the reader (free, or bought: 403 otherwise), and
+     * not the author's own (403). Liking again changes nothing.
+     */
+    async likeEpisode(userId: number, comicId: number, number: number): Promise<LikeResponse> {
+      const episode = await requireEpisode(comicId, number, { userId, role: 'reader' })
+      if (episode.ownerId === userId) {
+        throw ownEpisodeLikeError()
+      }
+      if (!canRead(episode, { userId, role: 'reader' })) {
+        throw likePurchaseRequiredError()
+      }
+      // The episode may have been hidden or unpublished between the two statements.
+      if (!(await comics.like(userId, episode.episodeId))) {
+        throw notFoundError()
+      }
+      return comics.findLikeSummary(userId, episode.episodeId)
+    },
+
+    /**
+     * Removes the like; removing what is not there succeeds. A reader who liked an episode can take the like back also
+     * after it was hidden or unpublished; for anyone else such an episode is the same 404 as a missing one.
+     */
+    async unlikeEpisode(userId: number, comicId: number, number: number): Promise<LikeResponse> {
+      const episodeId = await comics.findEpisodeId(comicId, number)
+      if (episodeId === null) {
+        throw notFoundError()
+      }
+      if (!(await comics.unlike(userId, episodeId))) {
+        await requireEpisode(comicId, number, { userId, role: 'reader' })
+      }
+      return comics.findLikeSummary(userId, episodeId)
     },
   }
 }

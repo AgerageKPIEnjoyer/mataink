@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { ErrorMessage } from '../components/ErrorMessage.tsx'
+import { EpisodeLike } from '../components/reader/EpisodeLike.tsx'
 import { LockedEpisodeView } from '../components/reader/LockedEpisodeView.tsx'
 import { PageImage } from '../components/reader/PageImage.tsx'
 import { ReaderBar } from '../components/reader/ReaderBar.tsx'
@@ -79,6 +80,17 @@ export function ReaderPage() {
                   />
                 ))}
               </div>
+            )}
+
+            {content.kind !== 'locked' && (
+              <EpisodeLike
+                key={`${comicId}/${number}/${episode.liked}/${episode.likesCount}/${episode.likeAccess}`}
+                comicId={episode.comicId}
+                number={episode.number}
+                likesCount={episode.likesCount}
+                liked={episode.liked}
+                access={episode.likeAccess}
+              />
             )}
 
             <nav className={styles.footerNav} aria-label="Епізоди">

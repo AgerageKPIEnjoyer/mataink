@@ -146,6 +146,8 @@ export function createCatalogService({ comics, storage, runInTransaction, logger
           previewUrl: await storage.resolveMediaUrl(row.previewUrl),
           publishedAt: row.publishedAt.toISOString(),
           likesCount: row.likesCount,
+          // Only a reader has likes (ТЗ 4.1.2-23).
+          liked: auth?.role === 'reader' && row.liked,
           access: row.access,
           price: row.price,
           purchased: row.purchased,

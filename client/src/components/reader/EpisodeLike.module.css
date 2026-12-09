@@ -1,0 +1,72 @@
+.like {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 14px;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 36px 16px 0;
+}
+
+/* The reader page is dark: the button follows the footer links. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-reader-text);
+  text-decoration: none;
+  background: #1b1d22;
+  border: 1px solid #2a2d34;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.button:hover {
+  background: #23252b;
+}
+
+.button:focus-visible {
+  outline: 2px solid #8fb1ff;
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.pressed {
+  color: #ff8aa1;
+  border-color: #ff8aa1;
+}
+
+.display {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-reader-muted);
+}
+
+.count {
+  font-size: 14px;
+  color: var(--color-reader-muted);
+}
+
+.note,
+.error {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 13px;
+  text-align: center;
+  color: var(--color-reader-muted);
+}
+
+.error {
+  color: #ff9d9d;
+}

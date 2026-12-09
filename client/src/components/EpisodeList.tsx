@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import type { EpisodeListItem, EpisodeListResponse } from '@mataink/shared'
 import { episodeBadge } from '../features/catalog/episodes.ts'
+import { likesDisplayLabel } from '../features/like/like.ts'
 import { formatDate, pluralize } from '../features/catalog/format.ts'
 import { episodePath } from '../features/catalog/paths.ts'
 import type { Resource } from '../features/useResource.ts'
@@ -32,9 +33,14 @@ function EpisodeRow({ comicId, episode }: { comicId: number; episode: EpisodeLis
           </span>
           <span className={styles.date}>{formatDate(episode.publishedAt)}</span>
         </span>
-        <span className={styles.likes} title="Вподобання">
-          <HeartIcon />
-          {episode.likesCount.toLocaleString('uk-UA')}
+        <span
+          className={episode.liked ? `${styles.likes} ${styles.liked}` : styles.likes}
+          title={likesDisplayLabel(episode.likesCount, episode.liked)}
+          role="img"
+          aria-label={likesDisplayLabel(episode.likesCount, episode.liked)}
+        >
+          <HeartIcon filled={episode.liked} />
+          <span aria-hidden="true">{episode.likesCount.toLocaleString('uk-UA')}</span>
         </span>
         <span className={`${styles.badge} ${styles[badge.kind]}`}>{badge.label}</span>
       </Link>

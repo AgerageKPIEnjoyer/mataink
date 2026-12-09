@@ -1,13 +1,13 @@
 // Line icons used by the screens. Decorative: the surrounding element carries the accessible name.
 import type { ReactNode } from 'react'
 
-function Icon({ children, size = 18 }: { children: ReactNode; size?: number }) {
+function Icon({ children, size = 18, filled = false }: { children: ReactNode; size?: number; filled?: boolean }) {
   return (
     <svg
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      fill="none"
+      fill={filled ? 'currentColor' : 'none'}
       stroke="currentColor"
       strokeWidth="1.8"
       strokeLinecap="round"
@@ -88,8 +88,8 @@ export const StarIcon = () => (
   </svg>
 )
 
-export const HeartIcon = () => (
-  <Icon size={15}>
+export const HeartIcon = ({ filled = false, size = 15 }: { filled?: boolean; size?: number }) => (
+  <Icon size={size} filled={filled}>
     <path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z" />
   </Icon>
 )

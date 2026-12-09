@@ -192,6 +192,7 @@ describe('GET /api/comics/:id/episodes', () => {
         previewUrl: expect.stringContaining('X-Amz-Signature='),
         publishedAt: '2025-11-17T10:00:00.000Z',
         likesCount: 2,
+        liked: false,
         access: 'free',
         price: null,
         purchased: false,

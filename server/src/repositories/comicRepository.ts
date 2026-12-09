@@ -7,6 +7,7 @@ import type { Queryable } from '../db/transaction.js'
 import { createAuthoringQueries } from './comicAuthoring.js'
 import { createLibraryQueries } from './comicLibrary.js'
 import { createModerationQueries } from './comicModeration.js'
+import { createLikeQueries, likedBySql, likesCountSql } from './comicLike.js'
 import { AVERAGE_RATING_SQL, createRatingQueries } from './comicRating.js'
 
 // --- Visibility rules ------------------------------------------------------------------------------------------
@@ -81,6 +82,7 @@ export interface EpisodeListRow {
   previewUrl: string | null
   publishedAt: Date
   likesCount: number
+  liked: boolean
   access: EpisodeAccess
   price: number | null
   purchased: boolean
@@ -95,6 +97,8 @@ export interface EpisodeReadingRow {
   access: EpisodeAccess
   price: number | null
   purchased: boolean
+  likesCount: number
+  liked: boolean
   prevNumber: number | null
   nextNumber: number | null
   /** The author who owns the comic. */
@@ -127,6 +131,8 @@ export function createComicRepository(db: Queryable) {
     ...createLibraryQueries(db, { comicIsPublic: COMIC_IS_PUBLIC, released }),
     // The rating of a comic: see comicRating.ts.
     ...createRatingQueries(db, { comicIsPublic: COMIC_IS_PUBLIC }),
+    // The likes of episodes: see comicLike.ts.
+    ...createLikeQueries(db, { released, purchasedBy }),
 
     async listGenres(): Promise<GenreDto[]> {
       const result = await db.query<GenreDto>('SELECT id, name FROM genre ORDER BY id')
@@ -249,7 +255,7 @@ export function createComicRepository(db: Queryable) {
       const result = await db.query<EpisodeListRow>(
         `SELECT e.number, e.title, e.preview_url AS "previewUrl",
                 coalesce(e.publish_at, e.created_at) AS "publishedAt",
-                (SELECT count(*)::int FROM reader_episode rl WHERE rl.episode_id = e.id AND rl.is_liked) AS "likesCount",
+                ${likesCountSql('e')} AS "likesCount", ${likedBySql('e', USER)} AS liked,
                 e.access_type AS access, e.price,
                 ${purchasedBy('e', USER)} AS purchased
            FROM episode e
@@ -275,6 +281,7 @@ export function createComicRepository(db: Queryable) {
                 c.owner_id AS "ownerId", c.purchases_blocked AS "purchasesBlocked", e.preview_url AS "previewKey",
                 (SELECT count(*)::int FROM episode_page ep WHERE ep.episode_id = e.id) AS "pageCount",
                 ${purchasedBy('e', USER)} AS purchased,
+                ${likesCountSql('e')} AS "likesCount", ${likedBySql('e', USER)} AS liked,
                 (SELECT max(p.number) FROM episode p
                   WHERE p.comic_id = e.comic_id AND p.number < e.number AND ${episodeVisibleTo('p', USER, MODE)}) AS "prevNumber",
                 (SELECT min(n.number) FROM episode n

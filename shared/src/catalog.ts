@@ -1,6 +1,7 @@
 // Catalog, search, comic page and episode reading: query validation and response shapes used by the API and the client.
 import * as z from 'zod'
 import type { LibraryState } from './library.js'
+import type { LikeAccess } from './like.js'
 import type { RatingAccess } from './rating.js'
 
 export const COMICS_PAGE_SIZE = 20
@@ -131,6 +132,8 @@ export interface EpisodeListItem {
   /** ISO time: the planned publication time if set, otherwise the creation time. */
   publishedAt: string
   likesCount: number
+  /** True when the signed-in reader likes the episode. Always false for guests. */
+  liked: boolean
   access: EpisodeAccess
   /** Coins; null for free episodes. */
   price: number | null
@@ -161,6 +164,11 @@ export interface EpisodeMeta {
   /** Nearest episodes the current user can see; null at the ends. */
   prevNumber: number | null
   nextNumber: number | null
+  likesCount: number
+  /** The viewer's own like; always false for a guest and for a moderator. */
+  liked: boolean
+  /** Depends on who is asking; see LikeAccess. */
+  likeAccess: LikeAccess
 }
 
 /** What the lock panel and the purchase window show instead of the pages. No page links are ever included. */

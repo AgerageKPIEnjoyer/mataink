@@ -382,6 +382,31 @@ async function run() {
     return `${before.averageRating} (${before.ratingsCount}) again`
   })
 
+  await check('New account: like an episode, take the like back', async () => {
+    const token = newcomer
+    const listed = async () => (await api('GET', `/api/comics/${ascend.id}/episodes`, { token })).body.items
+    const before = (await listed()).find((item) => item.number === 1)
+    const path = `/api/comics/${ascend.id}/episodes/1/like`
+    await api('PUT', path, { expected: 401 })
+    const set = await api('PUT', path, { token })
+    expect(set.body.liked === true && set.body.likesCount === before.likesCount + 1, 'the like was not counted')
+    expect(set.headers.get('cache-control') === 'private, no-store', 'the like answer may be cached')
+    const again = await api('PUT', path, { token })
+    expect(again.body.likesCount === set.body.likesCount, 'a repeated like counted twice')
+    const shown = (await listed()).find((item) => item.number === 1)
+    expect(shown.liked === true && shown.likesCount === set.body.likesCount, 'the episode list disagrees')
+    const locked = await api('PUT', `/api/comics/${ascend.id}/episodes/4/like`, { token, expected: 403 })
+    expect(locked.body.error?.code === 'FORBIDDEN', 'a paid episode that is not bought could be liked')
+    const own = await api('PUT', `/api/comics/${comicId}/episodes/${episode.number}/like`, {
+      token: author.token,
+      expected: 403,
+    })
+    expect(own.body.error?.code === 'FORBIDDEN', 'the author could like the own episode')
+    const removed = await api('DELETE', path, { token })
+    expect(removed.body.liked === false && removed.body.likesCount === before.likesCount, 'removing did not restore the count')
+    return `${before.likesCount} likes again`
+  })
+
   await check('New account: told about a new episode in the library', async () => {
     const token = newcomer
     await api('PUT', `/api/library/${comicId}`, { token })

@@ -19,6 +19,9 @@ const meta = {
   price: 10,
   prevNumber: 1,
   nextNumber: 3,
+  likesCount: 4,
+  liked: false,
+  likeAccess: 'open' as const,
 }
 
 const open: EpisodeReadResponse = { ...meta, locked: false, pages: [{ pageNumber: 1, url: 'https://s3/p1' }] }
