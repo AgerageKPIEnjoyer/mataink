@@ -1,6 +1,7 @@
 // Catalog, search, comic page and episode reading: query validation and response shapes used by the API and the client.
 import * as z from 'zod'
 import type { LibraryState } from './library.js'
+import type { RatingAccess } from './rating.js'
 
 export const COMICS_PAGE_SIZE = 20
 export const EPISODES_PAGE_SIZE = 10
@@ -109,6 +110,10 @@ export interface ComicDetail {
   credits: ComicCreditDto[]
   averageRating: number | null
   ratingsCount: number
+  /** The viewer's own rating; always null for a guest and for a moderator. */
+  myRating: number | null
+  /** Depends on who is asking; see RatingAccess. */
+  ratingAccess: RatingAccess
   viewsCount: number
   /** Episodes the current user can see in the list. */
   episodesCount: number

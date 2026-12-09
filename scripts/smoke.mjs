@@ -355,6 +355,33 @@ async function run() {
     return ascend.title
   })
 
+  await check('New account: rate a comic, change and remove the rating', async () => {
+    const token = newcomer
+    const path = `/api/comics/${ascend.id}/rating`
+    const page = async () => api('GET', `/api/comics/${ascend.id}`, { token })
+    const before = (await page()).body
+    await api('PUT', path, { json: { rating: 4 }, expected: 401 })
+    await api('PUT', path, { token, json: { rating: 6 }, expected: 400 })
+    const set = await api('PUT', path, { token, json: { rating: 4 } })
+    expect(set.body.myRating === 4 && set.body.ratingsCount === before.ratingsCount + 1, 'the rating was not counted')
+    expect(set.headers.get('cache-control') === 'private, no-store', 'the rating answer may be cached')
+    const changed = await api('PUT', path, { token, json: { rating: 2 } })
+    expect(changed.body.myRating === 2 && changed.body.ratingsCount === before.ratingsCount + 1, 'a change counted twice')
+    const shown = await page()
+    expect(shown.body.myRating === 2 && shown.body.averageRating === changed.body.averageRating, 'the page disagrees')
+    expect(shown.headers.get('cache-control') === 'private, no-store', 'the comic page may be cached')
+    const own = await api('PUT', `/api/comics/${comicId}/rating`, { token: author.token, json: { rating: 5 }, expected: 403 })
+    expect(own.body.error?.code === 'FORBIDDEN', 'the author could rate the own comic')
+    const removed = await api('DELETE', path, { token })
+    expect(
+      removed.body.myRating === null &&
+        removed.body.ratingsCount === before.ratingsCount &&
+        removed.body.averageRating === before.averageRating,
+      'removing did not restore the numbers',
+    )
+    return `${before.averageRating} (${before.ratingsCount}) again`
+  })
+
   await check('New account: told about a new episode in the library', async () => {
     const token = newcomer
     await api('PUT', `/api/library/${comicId}`, { token })

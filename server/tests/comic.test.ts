@@ -84,6 +84,8 @@ describe('GET /api/comics/:id', () => {
         socialLinks: ['https://example.com/rw', 'http://example.org/tim'],
       },
       libraryState: 'not_added',
+      myRating: null,
+      ratingAccess: 'open',
     })
   })
 

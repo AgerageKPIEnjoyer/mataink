@@ -5,7 +5,7 @@ import { formatViews, pluralize } from '../features/catalog/format.ts'
 import { searchPath } from '../features/catalog/paths.ts'
 import { ViewsIcon } from './icons.tsx'
 import { LibraryButton } from './library/LibraryButton.tsx'
-import { RatingStars } from './RatingStars.tsx'
+import { ComicRating } from './RatingControl.tsx'
 import styles from './ComicInfo.module.css'
 
 const LONG_SYNOPSIS = 360
@@ -22,7 +22,7 @@ function creditsByRole(credits: ComicDetail['credits']): { role: string; names: 
   return [...groups].map(([role, names]) => ({ role, names }))
 }
 
-/** Cover, title, genres, rating, views, authors and synopsis of a comic (screen 4.5). */
+/** Cover, title, genres, rating (with the reader's own), views, authors and synopsis of a comic (screen 4.5). */
 export function ComicInfo({ comic }: { comic: ComicDetail }) {
   const [expanded, setExpanded] = useState(false)
   const long = comic.synopsis.length > LONG_SYNOPSIS
@@ -56,11 +56,17 @@ export function ComicInfo({ comic }: { comic: ComicDetail }) {
         </ul>
 
         <div className={styles.stats}>
-          <RatingStars rating={comic.averageRating} />
-          <span className={styles.views}>
-            <ViewsIcon />
-            {viewsText(comic.viewsCount)}
-          </span>
+          <ComicRating
+            key={`${comic.id}:${comic.myRating}:${comic.ratingAccess}:${comic.averageRating}:${comic.ratingsCount}`}
+            comicId={comic.id}
+            initial={{ myRating: comic.myRating, averageRating: comic.averageRating, ratingsCount: comic.ratingsCount }}
+            access={comic.ratingAccess}
+          >
+            <span className={styles.views}>
+              <ViewsIcon />
+              {viewsText(comic.viewsCount)}
+            </span>
+          </ComicRating>
         </div>
 
         {comic.credits.length > 0 && (

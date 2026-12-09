@@ -299,7 +299,7 @@ describe('libraryState of the comic page', () => {
       .set('Authorization', fx.bearer(await fx.moderatorId(), 'moderator'))
 
     expect(guest.body.libraryState).toBe('not_added')
-    expect(guest.headers['cache-control']).toBe('private, no-cache')
+    expect(guest.headers['cache-control']).toBe('private, no-store')
     expect(moderator.body.libraryState).toBe('not_added')
   })
 
