@@ -13,7 +13,14 @@ import { ErrorMessage } from '../components/ErrorMessage.tsx'
 import { CABINET_TABS, cabinetTabPath, parseTab } from '../features/author/cabinetTabs.ts'
 import { useAuthorComics } from '../features/author/hooks.ts'
 import { editComicPath, editEpisodePath, newComicPath, newEpisodePath } from '../features/author/paths.ts'
-import { episodeAfterDelete, episodeTitle } from '../features/author/cabinet.ts'
+import {
+  episodeAfterDelete,
+  episodeDeleteBlock,
+  episodeTitle,
+  hiddenEpisodeTitle,
+  restoreBlock,
+} from '../features/author/cabinet.ts'
+import { useEpisodeRestore } from '../features/author/useEpisodeRestore.ts'
 import styles from './AuthorCabinetPage.module.css'
 
 type Target = { kind: 'comic'; comic: AuthorComicItem } | { kind: 'episode'; comic: AuthorComicItem; episode: AuthorEpisodeItem }
@@ -73,7 +80,79 @@ function ComicRow({
   )
 }
 
+function HiddenEpisodes({ comics, onRestored }: { comics: AuthorComicItem[]; onRestored: () => void }) {
+  const { pendingId, error, restore } = useEpisodeRestore(onRestored)
+  const withHidden = comics.filter((comic) => comic.hiddenEpisodes.length > 0)
+  if (withHidden.length === 0) return null
+  return (
+    <section className={styles.section} aria-labelledby="hidden-episodes">
+      <h2 id="hidden-episodes" className={styles.sectionTitle}>
+        Приховані епізоди
+      </h2>
+      <p className={styles.hint}>
+        Ці епізоди ви видалили, але читачі, які їх придбали, зберегли доступ. Відновлений епізод повертається зі своїм номером і статусом.
+      </p>
+      {error && (
+        <p className={`${ui.banner} ${ui.bannerDanger}`} role="alert">
+          {error}
+        </p>
+      )}
+      <div className={styles.tableWrap}>
+        <table className={styles.table}>
+          <caption className="visually-hidden">Приховані епізоди ваших проєктів</caption>
+          <thead>
+            <tr>
+              <th scope="col">Проєкт / Епізод</th>
+              <th scope="col">Статус</th>
+              <th scope="col">Дії</th>
+            </tr>
+          </thead>
+          <tbody>
+            {withHidden.map((comic) => (
+              <Fragment key={comic.id}>
+                <tr className={styles.comicRow}>
+                  <td colSpan={3} className={styles.hiddenComic}>
+                    {comic.title}
+                  </td>
+                </tr>
+                {comic.hiddenEpisodes.map((episode) => {
+                  const blocked = restoreBlock(episode)
+                  return (
+                    <tr key={episode.id} className={styles.episodeRow}>
+                      <td>{hiddenEpisodeTitle(episode)}</td>
+                      <td>
+                        <StatusBadge status={episode.status} />
+                      </td>
+                      <td>
+                        <div className={styles.actions}>
+                          {blocked ? (
+                            <DisabledAction title={blocked}>Відновити</DisabledAction>
+                          ) : (
+                            <button
+                              type="button"
+                              className={styles.action}
+                              disabled={pendingId !== null}
+                              onClick={() => void restore(episode.id)}
+                            >
+                              Відновити
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
 function EpisodeRow({ episode, onDelete }: { episode: AuthorEpisodeItem; onDelete: () => void }) {
+  const deleteBlock = episodeDeleteBlock(episode)
   return (
     <tr className={styles.episodeRow}>
       <td>
@@ -94,9 +173,13 @@ function EpisodeRow({ episode, onDelete }: { episode: AuthorEpisodeItem; onDelet
               {episode.editMode === 'price_only' ? 'Змінити вартість' : 'Редагувати'}
             </Link>
           )}
-          <button type="button" className={`${styles.action} ${styles.danger}`} onClick={onDelete}>
-            Видалити
-          </button>
+          {deleteBlock ? (
+            <DisabledAction title={deleteBlock}>Видалити</DisabledAction>
+          ) : (
+            <button type="button" className={`${styles.action} ${styles.danger}`} onClick={onDelete}>
+              Видалити
+            </button>
+          )}
         </div>
       </td>
     </tr>
@@ -216,6 +299,7 @@ export function AuthorCabinetPage() {
             ))}
         </section>
       )}
+      {tab === 'comics' && comics.status === 'success' && <HiddenEpisodes comics={list} onRestored={comics.reload} />}
 
       {target && (
         <ConfirmModal

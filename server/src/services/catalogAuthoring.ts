@@ -5,7 +5,14 @@
 // Files are checked and stored OUTSIDE database transactions (a transfer must not hold one of the five connections);
 // the rows are then written in a short transaction under the comic/episode locks, and objects uploaded for a request
 // that did not make it into the database are removed again.
-import { checkEpisodeAccess, CONTENT_MESSAGES, MAX_EPISODE_PAGES, publishAtProblem } from '@mataink/shared'
+import {
+  AUTHOR_MESSAGES,
+  canRestoreEpisode,
+  checkEpisodeAccess,
+  CONTENT_MESSAGES,
+  MAX_EPISODE_PAGES,
+  publishAtProblem,
+} from '@mataink/shared'
 import type {
   AuthorComicDetail,
   AuthorComicItem,
@@ -19,10 +26,18 @@ import type {
   EpisodePatchInput,
   PageUploadResponse,
   PagesResponse,
+  RestoreResponse,
   VerdictSummary,
 } from '@mataink/shared'
 import type { TransactionRunner } from '../db/transaction.js'
-import { AppError, comicLockedError, notFoundError, pageLimitError, validationError } from '../errors.js'
+import {
+  AppError,
+  comicLockedError,
+  episodeLockedError,
+  notFoundError,
+  pageLimitError,
+  validationError,
+} from '../errors.js'
 import type { Logger } from '../logger.js'
 import type { ComicRepository } from '../repositories/comicRepository.js'
 import type { OwnEpisodeListRow, OwnEpisodeRow } from '../repositories/comicAuthoring.js'
@@ -138,7 +153,11 @@ export function createCatalogAuthoring({ comics, storage, runInTransaction, logg
     },
 
     async listMine(ownerId: number): Promise<AuthorComicsResponse> {
-      const [comicRows, episodeRows] = await Promise.all([comics.listOwnComics(ownerId), comics.listOwnEpisodes(ownerId)])
+      const [comicRows, episodeRows, hiddenRows] = await Promise.all([
+        comics.listOwnComics(ownerId),
+        comics.listOwnEpisodes(ownerId),
+        comics.listOwnHiddenEpisodes(ownerId),
+      ])
       const items = await Promise.all(episodeRows.map(async (row) => ({ comicId: row.comicId, item: await toEpisodeItem(row) })))
       const result: AuthorComicItem[] = await Promise.all(
         comicRows.map(async (row) => ({
@@ -149,6 +168,15 @@ export function createCatalogAuthoring({ comics, storage, runInTransaction, logg
           willHide: row.willHide,
           editable: row.editable,
           episodes: items.filter((entry) => entry.comicId === row.id).map((entry) => entry.item),
+          hiddenEpisodes: hiddenRows
+            .filter((hidden) => hidden.comicId === row.id)
+            .map((hidden) => ({
+              id: hidden.id,
+              number: hidden.number,
+              title: hidden.title,
+              status: hidden.status,
+              restorable: canRestoreEpisode(hidden.status),
+            })),
         })),
       )
       return { comics: result }
@@ -343,11 +371,18 @@ export function createCatalogAuthoring({ comics, storage, runInTransaction, logg
       })
     },
 
-    /** Removes the episode for good, or hides it when it was bought or a moderator ruled on it (ТЗ 4.1.3-15). */
+    /**
+     * Removes the episode for good, or hides it when it was bought or a moderator ruled on it (ТЗ 4.1.3-15).
+     * Not while it waits for the moderator: the verdict would land on an episode the author can no longer see.
+     */
     async deleteEpisode(ownerId: number, episodeId: number): Promise<DeleteResponse> {
       const outcome = await runInTransaction(async (tx) => {
-        if (!(await comics.lockOwnEpisode(ownerId, episodeId, tx, true))) {
+        const locked = await comics.lockOwnEpisode(ownerId, episodeId, tx, true)
+        if (!locked) {
           throw notFoundError()
+        }
+        if (locked.status === 'on_moderation') {
+          throw episodeLockedError(AUTHOR_MESSAGES.deleteOnModeration)
         }
         if (await comics.episodeHasHistory(episodeId, tx)) {
           await comics.hideEpisode(episodeId, tx)
@@ -360,6 +395,27 @@ export function createCatalogAuthoring({ comics, storage, runInTransaction, logg
       logger.info(outcome.result === 'deleted' ? 'episode_deleted' : 'episode_hidden', { userId: ownerId, episodeId })
       await removeUnreferenced(outcome.keys, 'episode_deleted')
       return { result: outcome.result }
+    },
+
+    /**
+     * Brings back an episode the author hid. It keeps its number and its status (a hidden episode is never
+     * on moderation: the delete is refused then). A rejected episode stays hidden: that verdict is final. Buyers
+     * kept their access all along, so purchases are no reason to refuse.
+     */
+    async restoreEpisode(ownerId: number, episodeId: number): Promise<RestoreResponse> {
+      const status = await runInTransaction(async (tx) => {
+        const locked = await comics.lockOwnHiddenEpisode(ownerId, episodeId, tx)
+        if (!locked) {
+          throw notFoundError()
+        }
+        if (!canRestoreEpisode(locked.status)) {
+          throw episodeLockedError(AUTHOR_MESSAGES.restoreRejected)
+        }
+        await comics.unhideEpisode(episodeId, tx)
+        return locked.status
+      })
+      logger.info('episode_restored', { userId: ownerId, episodeId })
+      return { status }
     },
 
     // --- Pictures --------------------------------------------------------------------------------------------

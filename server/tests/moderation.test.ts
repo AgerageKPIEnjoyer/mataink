@@ -390,15 +390,18 @@ describe('POST /api/moderation/episodes/:id/verdict', () => {
     await expect(pool.query('TRUNCATE moderation_audit')).rejects.toThrow('append-only')
   })
 
-  it('cannot be given on an episode the author has deleted meanwhile', async () => {
+  it('cannot be raced by a delete: the author cannot delete an episode that is on moderation', async () => {
     const fresh = await submitted()
-    expect((await author.delete(`/api/author/episodes/${fresh.episodeId}`)).body).toEqual({ result: 'deleted' })
-    expect((await decide(fresh.episodeId, { verdict: 'approve' })).status).toBe(404)
+    const refused = await author.delete(`/api/author/episodes/${fresh.episodeId}`)
+    expect(refused.status).toBe(409)
+    expect(refused.body.error.code).toBe('EPISODE_LOCKED')
+    expect(await queueIds()).toEqual([fresh.episodeId])
+    expect((await decide(fresh.episodeId, { verdict: 'approve' })).status).toBe(200)
+  })
 
-    // With an earlier verdict the episode is only hidden, and leaves the queue just the same.
+  it('cannot be given on an episode that was hidden after an earlier verdict', async () => {
     const ruled = await submitted()
     await decide(ruled.episodeId, { verdict: 'return', comment: 'Ще раз' })
-    await author.post(`/api/author/episodes/${ruled.episodeId}/submit`)
     expect((await author.delete(`/api/author/episodes/${ruled.episodeId}`)).body).toEqual({ result: 'hidden' })
     expect(await queueIds()).toEqual([])
     expect((await decide(ruled.episodeId, { verdict: 'approve' })).status).toBe(404)

@@ -171,6 +171,17 @@
   color: var(--color-muted);
 }
 
+/* The project line of the hidden list spans all columns: the last-cell rule of the table must not push it right. */
+.table td.hiddenComic {
+  text-align: left;
+}
+
+.hint {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: var(--color-muted);
+}
+
 .verdictNote {
   display: block;
   max-width: 420px;

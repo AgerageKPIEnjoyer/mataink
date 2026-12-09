@@ -14,6 +14,7 @@ import type {
   OwnProfileDto,
   PageUploadResponse,
   PagesResponse,
+  RestoreResponse,
   SubmitResponse,
 } from '@mataink/shared'
 import { request } from './http.ts'
@@ -64,7 +65,9 @@ export const patchEpisode = (episodeId: number, patch: EpisodePatchInput) =>
   request<undefined>(`/api/author/episodes/${episodeId}`, { method: 'PATCH', body: patch })
 export const deleteEpisode = (episodeId: number) =>
   request<DeleteResponse>(`/api/author/episodes/${episodeId}`, { method: 'DELETE' })
-export const submitEpisode = (episodeId: number) =>
+export const restoreEpisode = (episodeId: number) =>
+  request<RestoreResponse>(`/api/author/episodes/${episodeId}/restore`, { method: 'POST' })
+export const submitEpisode =(episodeId: number) =>
   request<SubmitResponse>(`/api/author/episodes/${episodeId}/submit`, { method: 'POST' })
 
 function singleFile(name: string, file: File): FormData {

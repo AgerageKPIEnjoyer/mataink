@@ -207,7 +207,11 @@ export function createAuthorController({
     res.json(await catalog.deleteEpisode(userOf(req).userId, parseId(req.params.id)))
   })
 
-  router.post('/episodes/:id/submit', rateLimiters.write, async (req, res) => {
+  router.post('/episodes/:id/restore', rateLimiters.write, async (req, res) => {
+    res.json(await catalog.restoreEpisode(userOf(req).userId, parseId(req.params.id)))
+  })
+
+  router.post('/episodes/:id/submit',rateLimiters.write, async (req, res) => {
     res.json(await moderation.submitEpisode(userOf(req).userId, parseId(req.params.id)))
   })
 

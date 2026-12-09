@@ -31,7 +31,16 @@ export const AUTHOR_MESSAGES = {
   episodeRejected: 'Відхилений епізод не можна подати повторно. Створіть новий епізод або видаліть цей',
   authorRequired: 'Спершу активуйте авторський профіль',
   pageLimit: 'В епізоді може бути не більше 200 сторінок',
+  deleteOnModeration: 'Епізод на модерації: його не можна видалити, доки модератор не ухвалить рішення',
+  restoreRejected: 'Епізод відхилено модератором, тому його не можна відновити',
 } as const
+
+/**
+ * A hidden episode comes back only when the AUTHOR hid it. A rejected one is final (it cannot be resubmitted, ТЗ 4.1.5),
+ * so it stays hidden; the status tells the two cases apart because the only thing that hides an episode is the
+ * author's own delete.
+ */
+export const canRestoreEpisode = (status: EpisodeStatus): boolean => status !== 'rejected'
 
 // --- Episode fields ---------------------------------------------------------------------------------------------
 
@@ -155,6 +164,16 @@ export interface AuthorEpisodeItem {
   lastVerdict: VerdictSummary | null
 }
 
+/** An episode the author deleted while it had been bought or ruled on: hidden, listed apart, restorable unless rejected. */
+export interface AuthorHiddenEpisodeItem {
+  id: number
+  /** The stored number: gaps in the numbering of a project stay (1, 3, 4). */
+  number: number
+  title: string
+  status: EpisodeStatus
+  restorable: boolean
+}
+
 export interface AuthorComicItem {
   id: number
   title: string
@@ -164,6 +183,7 @@ export interface AuthorComicItem {
   /** False once the project is published or any of its episodes is on moderation. */
   editable: boolean
   episodes: AuthorEpisodeItem[]
+  hiddenEpisodes: AuthorHiddenEpisodeItem[]
 }
 
 export interface AuthorComicsResponse {
@@ -213,6 +233,10 @@ export interface ActivateAuthorResponse {
 export interface DeleteResponse {
   /** 'deleted': removed for good; 'hidden': kept for the readers who bought it, but no longer listed. */
   result: 'deleted' | 'hidden'
+}
+
+export interface RestoreResponse {
+  status: EpisodeStatus
 }
 
 export interface PageUploadResponse {

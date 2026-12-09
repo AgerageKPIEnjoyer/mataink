@@ -71,6 +71,15 @@ export interface OwnEpisodeListRow extends VerdictColumns {
   willHide: boolean
 }
 
+/** An episode the author removed from the cabinet; kept only because it was bought or ruled on. */
+export interface OwnHiddenEpisodeRow {
+  id: number
+  comicId: number
+  number: number
+  title: string
+  status: EpisodeStatus
+}
+
 export interface OwnComicDetailRow {
   id: number
   title: string
@@ -212,6 +221,19 @@ export function createAuthoringQueries(db: Queryable) {
       return result.rows
     },
 
+    /** Episodes the author hid by deleting them, of the comics that are still listed, in the order of the cabinet. */
+    async listOwnHiddenEpisodes(ownerId: number): Promise<OwnHiddenEpisodeRow[]> {
+      const result = await db.query<OwnHiddenEpisodeRow>(
+        `SELECT e.id, e.comic_id AS "comicId", e.number, e.title, e.status
+           FROM episode e
+           JOIN comic c ON c.id = e.comic_id
+          WHERE c.owner_id = $1 AND NOT c.is_hidden AND e.is_hidden
+          ORDER BY e.comic_id, e.number`,
+        [ownerId],
+      )
+      return result.rows
+    },
+
     async findOwnComic(ownerId: number, comicId: number, tx: Queryable = db): Promise<OwnComicDetailRow | null> {
       const result = await tx.query<OwnComicDetailRow>(
         `SELECT c.id, c.title, c.synopsis, c.status, c.cover_url AS "coverKey",
@@ -290,6 +312,35 @@ export function createAuthoringQueries(db: Queryable) {
         `SELECT e.id, e.comic_id AS "comicId", e.status
            FROM episode e JOIN comic c ON c.id = e.comic_id
           WHERE e.id = $1 AND c.owner_id = $2 AND NOT c.is_hidden AND NOT e.is_hidden
+            FOR NO KEY UPDATE OF e`,
+        [episodeId, ownerId],
+      )
+      return result.rows[0] ?? null
+    },
+
+    /**
+     * A HIDDEN episode of the author, locked (its comic first, as the lock order requires); null when it is not theirs,
+     * is not hidden, or its comic is hidden too (the comic would have to come back first, and it cannot).
+     */
+    async lockOwnHiddenEpisode(
+      ownerId: number,
+      episodeId: number,
+      tx: Queryable,
+    ): Promise<{ id: number; comicId: number; status: EpisodeStatus } | null> {
+      const owner = await tx.query<{ comicId: number }>(
+        `SELECT e.comic_id AS "comicId" FROM episode e JOIN comic c ON c.id = e.comic_id
+          WHERE e.id = $1 AND c.owner_id = $2 AND NOT c.is_hidden`,
+        [episodeId, ownerId],
+      )
+      const comicId = owner.rows[0]?.comicId
+      if (comicId === undefined) {
+        return null
+      }
+      await tx.query('SELECT 1 FROM comic WHERE id = $1 FOR NO KEY UPDATE', [comicId])
+      const result = await tx.query<{ id: number; comicId: number; status: EpisodeStatus }>(
+        `SELECT e.id, e.comic_id AS "comicId", e.status
+           FROM episode e JOIN comic c ON c.id = e.comic_id
+          WHERE e.id = $1 AND c.owner_id = $2 AND NOT c.is_hidden AND e.is_hidden
             FOR NO KEY UPDATE OF e`,
         [episodeId, ownerId],
       )
@@ -481,6 +532,10 @@ export function createAuthoringQueries(db: Queryable) {
 
     async hideEpisode(episodeId: number, tx: Queryable): Promise<void> {
       await tx.query('UPDATE episode SET is_hidden = true WHERE id = $1', [episodeId])
+    },
+
+    async unhideEpisode(episodeId: number, tx: Queryable): Promise<void> {
+      await tx.query('UPDATE episode SET is_hidden = false WHERE id = $1', [episodeId])
     },
 
     async deleteComic(comicId: number, tx: Queryable): Promise<void> {
