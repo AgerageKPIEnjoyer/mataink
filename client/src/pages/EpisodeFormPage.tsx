@@ -64,7 +64,7 @@ function EpisodeForm({ comicId, comicTitle, episode, reload }: EpisodeFormProps)
   const uploadDisabledReason = !episode
     ? 'Спочатку збережіть чернетку, і тоді можна буде завантажувати файли.'
     : mode === 'price_only'
-      ? AUTHOR_MESSAGES.publishedEditLater
+      ? AUTHOR_MESSAGES.publishedPriceOnly
       : mode === 'read_only'
         ? AUTHOR_MESSAGES.episodeReadOnly
         : undefined
@@ -151,7 +151,7 @@ function EpisodeForm({ comicId, comicTitle, episode, reload }: EpisodeFormProps)
             </div>
           </div>
         )}
-        {mode === 'price_only' && <p className={ui.banner}>{AUTHOR_MESSAGES.publishedEditLater}</p>}
+        {mode === 'price_only' && <p className={ui.banner}>{AUTHOR_MESSAGES.publishedPriceOnly}</p>}
         {mode === 'read_only' && <p className={ui.banner}>{AUTHOR_MESSAGES.episodeReadOnly}</p>}
 
         <div className={styles.columns}>

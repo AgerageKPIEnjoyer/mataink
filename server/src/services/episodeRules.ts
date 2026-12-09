@@ -26,7 +26,7 @@ export function editModeOf(status: EpisodeStatus): EpisodeEditMode {
 /** The 409 for a change that the current status does not allow. */
 export function lockedEpisodeError(status: EpisodeStatus) {
   return episodeLockedError(
-    editModeOf(status) === 'price_only' ? AUTHOR_MESSAGES.publishedEditLater : AUTHOR_MESSAGES.episodeReadOnly,
+    editModeOf(status) === 'price_only' ? AUTHOR_MESSAGES.publishedPriceOnly : AUTHOR_MESSAGES.episodeReadOnly,
   )
 }
 
