@@ -5,7 +5,10 @@ info:
   description: >
     REST API of the online comic library. Messages for users are in Ukrainian. Every error has the shape of
     the Error schema. Request bodies are JSON and limited to 10 KB, except the uploads of the Author tag, which are multipart/form-data with one file each. Paths under /api/auth, /api/profile, /api/notifications
-    and /api/library and the money paths send Cache-Control: no-store. Money is counted in whole coins.
+    and /api/library and the money paths send Cache-Control: no-store. Every answer that holds the viewer's own state - the comic
+    page, the episode list, the reading mode, and the rating and like endpoints, errors included - sends
+    Cache-Control: private, no-store, and the web server in front of the API does not cache /api. Money is counted in whole
+    coins.
 
     JSON and webhook bodies need a Content-Length: without one the answer is 411, and compressed bodies are refused.
     A request can be refused before its body has arrived. The API then reads the rest before answering, at most
@@ -20,7 +23,7 @@ tags:
   - name: Catalog
     description: Catalog, search and comic pages (public)
   - name: Reader
-    description: Reading mode and view counting (public)
+    description: Reading mode, view counting (public), and the reader's own rating of a comic and likes of episodes
   - name: Profile
     description: The signed-in user's own settings - nickname, e-mail, password and avatar
   - name: Notifications
@@ -528,7 +531,9 @@ paths:
         A draft, a hidden or an unknown comic answers 404. A hidden comic is shown to a user who bought one of its
         episodes (then only the purchased episodes are listed). The Authorization header is optional: without it the
         viewer is a guest; an invalid or expired token is a 401, so that the client can refresh its session.
-        Sends Cache-Control: private, no-cache, because libraryState belongs to the viewer.
+        Sends Cache-Control: private, no-store, because libraryState, myRating and ratingAccess belong to the viewer.
+        averageRating and ratingsCount are computed live from the ratings of readers (see PUT .../rating); a guest and a
+        moderator get myRating = null.
       security:
         - bearerAuth: []
         - {}
@@ -552,7 +557,10 @@ paths:
       description: >
         Listed: approved or published episodes whose publication time has come and that are not hidden. A hidden
         episode is listed for the user who bought it, and only for them. Covers and previews are signed links that
-        are the same for every request in a 5-minute window, so browsers can cache them.
+        are the same for every request in a 5-minute window, so browsers can cache them. The answer itself sends
+        Cache-Control: private, no-store, because purchased and liked belong to the viewer. likesCount is computed live
+        and counts the likes of every reader, also on episodes that are hidden from others; liked is false for a guest
+        and a moderator.
       security:
         - bearerAuth: []
         - {}
@@ -581,8 +589,9 @@ paths:
         A free episode, a paid one the user bought, or an episode of the user's own comic comes with signed links to
         its pages (valid for 900 seconds). Any other paid episode answers 200 with locked = true, a reason, the number
         of pages and the preview, and with no pages and no page links. A moderator cannot buy episodes.
-        Unknown, unreleased and hidden episodes (for anyone who did not buy them) answer 404. The answer is not
-        stored by shared caches.
+        Unknown, unreleased and hidden episodes (for anyone who did not buy them) answer 404. The answer sends
+        Cache-Control: private, no-store. likesCount, liked and likeAccess describe the like of the episode (see
+        PUT .../like); a locked episode has likeAccess = unavailable.
       security:
         - bearerAuth: []
         - {}
@@ -627,6 +636,120 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/comics/{comicId}/rating:
+    put:
+      tags: [Reader]
+      summary: Rate a comic, or change the rating
+      description: >
+        One integer from 1 to 5 per reader per comic; setting it again changes it, repeating the same value changes
+        nothing. For readers (authors included) on a published comic that is not hidden; anything else (draft, hidden,
+        missing comic, bad id) is the same 404, also for the comic's own author. A moderator gets 403 (also for a
+        missing comic), a guest 401, and the author of the comic 403 with the message «Автор не може оцінювати власний
+        комікс». The rating is stored in the row the library uses (reader_comic) and never touches in_library or
+        added_at; the library never touches the rating. One SQL statement, so parallel requests of one reader leave
+        one rating. Limit: 60 requests per minute per user. Every answer, errors included, sends Cache-Control:
+        private, no-store.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: '#/components/parameters/ComicId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RatingRequest' }
+      responses:
+        '200':
+          description: The reader's rating and the current average and count
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RatingResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ReaderOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [Reader]
+      summary: Remove the rating
+      description: >
+        Clears the rating (rating = NULL) and keeps the row, so the library flag is not affected. Safe to repeat, and it
+        succeeds when there was nothing to remove from a published comic. A reader who has a row for a comic that was
+        hidden since can still remove the rating; for a reader without a row a hidden or draft comic is the same 404 as a
+        missing one. The author of the comic gets 200 with myRating = null (there is nothing to remove). A moderator
+        gets 403, a guest 401. Limit: 60 requests per minute per user. Sends Cache-Control: private, no-store.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: '#/components/parameters/ComicId' }
+      responses:
+        '200':
+          description: myRating is null; the current average and count
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RatingResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ReaderOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/comics/{comicId}/episodes/{number}/like:
+    put:
+      tags: [Reader]
+      summary: Like an episode
+      description: >
+        One like per reader per episode (a toggle: PUT likes, DELETE takes the like back). The episode must be released
+        and visible to the reader (a hidden episode, or one of a hidden comic, only to its buyers) - otherwise the same
+        404 as for a missing episode - and readable by the reader: free, or bought. A paid episode that is not bought
+        gets 403 with the message «Вподобати можна лише доступний вам епізод. Спершу придбайте його». The author of the
+        comic gets 403 («Автор не може вподобати власний епізод»), a moderator 403 (also for a missing episode), a guest
+        401. A buyer can like an episode after it was hidden. Liking again changes nothing. One SQL statement with the
+        checks inside, so parallel requests leave one row; the purchase columns of the row are never touched. Limit: 60
+        requests per minute per user. Every answer, errors included, sends Cache-Control: private, no-store.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: '#/components/parameters/ComicId' }
+        - { $ref: '#/components/parameters/EpisodeNumber' }
+      responses:
+        '200':
+          description: liked is true; the current number of likes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LikeResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ReaderOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [Reader]
+      summary: Take the like back
+      description: >
+        Safe to repeat; the row stays. It succeeds when the reader has a row for the episode, even after the episode was
+        hidden, and for any episode the reader can see (a paid episode that is not bought has nothing to remove and also
+        answers 200 with liked = false). Without a row, an episode the reader cannot see is the same 404 as a missing one.
+        A moderator gets 403, a guest 401. Limit: 60 requests per minute per user. Sends Cache-Control: private,
+        no-store.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: '#/components/parameters/ComicId' }
+        - { $ref: '#/components/parameters/EpisodeNumber' }
+      responses:
+        '200':
+          description: liked is false; the current number of likes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LikeResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ReaderOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
 
   /api/coin-packages:
@@ -1072,8 +1195,8 @@ paths:
       summary: Change a draft project
       description: >
         Same form as the creation; the cover is optional here (the old one stays). Allowed only while the project is
-        a draft and none of its episodes is on moderation (409 COMIC_LOCKED). Changing published content is not
-        available yet.
+        a draft and none of its episodes is on moderation (409 COMIC_LOCKED). The content of a published project
+        cannot be changed: re-moderation of changes is deferred (ТЗ 4.1.3-12).
       security:
         - bearerAuth: []
       requestBody:
@@ -1673,7 +1796,7 @@ components:
               items: { $ref: '#/components/schemas/ComicListItem' }
     ComicDetail:
       type: object
-      required: [id, title, synopsis, coverUrl, genres, credits, averageRating, ratingsCount, viewsCount, episodesCount, author, libraryState]
+      required: [id, title, synopsis, coverUrl, genres, credits, averageRating, ratingsCount, myRating, ratingAccess, viewsCount, episodesCount, author, libraryState]
       properties:
         id: { type: integer }
         title: { type: string }
@@ -1690,8 +1813,15 @@ components:
             properties:
               name: { type: string }
               role: { type: string }
-        averageRating: { type: number, nullable: true }
+        averageRating: { type: number, nullable: true, description: 'Average of the ratings, one decimal place; null when nobody has rated' }
         ratingsCount: { type: integer }
+        myRating: { type: integer, nullable: true, minimum: 1, maximum: 5, description: The signed-in reader's own rating; always null for a guest and a moderator }
+        ratingAccess:
+          type: string
+          enum: [open, own_comic, unavailable]
+          description: >
+            open - the viewer may rate (a guest is sent to the login first); own_comic - the viewer is the author of
+            the comic, who cannot rate it; unavailable - a moderator, or a hidden comic (seen only by its buyers)
         viewsCount: { type: integer, description: Sum of the views of the public episodes }
         episodesCount: { type: integer, description: Episodes this viewer sees in the list }
         libraryState:
@@ -1710,13 +1840,14 @@ components:
             socialLinks: { type: array, items: { type: string, format: uri }, description: Valid http(s) links only }
     EpisodeListItem:
       type: object
-      required: [number, title, previewUrl, publishedAt, likesCount, access, price, purchased]
+      required: [number, title, previewUrl, publishedAt, likesCount, liked, access, price, purchased]
       properties:
         number: { type: integer }
         title: { type: string }
         previewUrl: { type: string, nullable: true }
         publishedAt: { type: string, format: date-time, description: 'The planned publication time if set, otherwise the creation time' }
-        likesCount: { type: integer }
+        likesCount: { type: integer, description: Likes of all readers, counted live }
+        liked: { type: boolean, description: The signed-in reader likes the episode; always false for a guest and a moderator }
         access: { type: string, enum: [free, paid] }
         price: { type: integer, nullable: true, description: Coins; null for a free episode }
         purchased: { type: boolean, description: Always false for a guest }
@@ -1731,7 +1862,7 @@ components:
               items: { $ref: '#/components/schemas/EpisodeListItem' }
     EpisodeRead:
       type: object
-      required: [comicId, comicTitle, number, title, access, price, prevNumber, nextNumber, locked]
+      required: [comicId, comicTitle, number, title, access, price, prevNumber, nextNumber, likesCount, liked, likeAccess, locked]
       properties:
         comicId: { type: integer }
         comicTitle: { type: string }
@@ -1741,6 +1872,14 @@ components:
         price: { type: integer, nullable: true }
         prevNumber: { type: integer, nullable: true, description: Nearest earlier episode this viewer can see }
         nextNumber: { type: integer, nullable: true }
+        likesCount: { type: integer, description: Likes of all readers, counted live }
+        liked: { type: boolean, description: The signed-in reader likes the episode; always false for a guest and a moderator }
+        likeAccess:
+          type: string
+          enum: [open, own_episode, unavailable]
+          description: >
+            open - the viewer may like it (a guest is sent to the login first); own_episode - the viewer is the author of
+            the comic, who cannot like it; unavailable - a moderator, or a locked episode
         locked: { type: boolean }
         lockReason:
           type: string
@@ -2238,6 +2377,25 @@ components:
       required: [inLibrary]
       properties:
         inLibrary: { type: boolean }
+    RatingRequest:
+      type: object
+      required: [rating]
+      additionalProperties: false
+      properties:
+        rating: { type: integer, minimum: 1, maximum: 5 }
+    RatingResponse:
+      type: object
+      required: [myRating, averageRating, ratingsCount]
+      properties:
+        myRating: { type: integer, nullable: true, minimum: 1, maximum: 5 }
+        averageRating: { type: number, nullable: true, description: 'One decimal place; null when nobody has rated' }
+        ratingsCount: { type: integer, minimum: 0 }
+    LikeResponse:
+      type: object
+      required: [liked, likesCount]
+      properties:
+        liked: { type: boolean }
+        likesCount: { type: integer, minimum: 0, description: Likes of all readers, counted live }
     PurchasedEpisode:
       type: object
       required: [comicId, comicTitle, number, title, previewUrl, purchasedAt]
@@ -2260,7 +2418,10 @@ components:
 
   responses:
     ReaderOnly:
-      description: FORBIDDEN - only readers (and authors); a moderator has no balance, no operations and no library
+      description: >
+        FORBIDDEN - only readers (and authors); a moderator has no balance, no operations, no library, no rating and no
+        likes. The rating and like endpoints also answer 403 to the author of the comic (own comic, own episode)
+        and, for a like, to a reader who has not bought the paid episode
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
