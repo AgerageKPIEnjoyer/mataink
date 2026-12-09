@@ -1,4 +1,5 @@
-// Reading an episode and counting views (ТЗ 4.1.1-06, 4.1.3-04, 4.1.5-09), and the reader's library (ТЗ 4.1.3-05).
+// Reading an episode and counting views (ТЗ 4.1.1-06, 4.1.3-04, 4.1.5-09), the reader's library (ТЗ 4.1.3-05) and
+// the rating of comics (ТЗ 4.1.5-07).
 import { LIBRARY_PAGE_SIZE } from '@mataink/shared'
 import type {
   ComicListResponse,
@@ -7,9 +8,10 @@ import type {
   LibraryStateResponse,
   LockReason,
   PurchaseListResponse,
+  RatingResponse,
   ViewResponse,
 } from '@mataink/shared'
-import { notFoundError } from '../errors.js'
+import { notFoundError, ownComicRatingError } from '../errors.js'
 import type { ComicRepository, EpisodeReadingRow } from '../repositories/comicRepository.js'
 import { toComicListItems } from './catalogService.js'
 import type { StorageService } from './storageService.js'
@@ -144,6 +146,36 @@ export function createReaderService({ comics, storage }: ReaderServiceDependenci
         throw notFoundError()
       }
       return { inLibrary: false }
+    },
+
+    /**
+     * Sets or changes the reader's rating. Only a published, visible comic can be rated (anything else is the same
+     * 404), and not by its own author (403). The library flag of the same row is not touched.
+     */
+    async setRating(userId: number, comicId: number, rating: number): Promise<RatingResponse> {
+      const ownerId = await comics.findPublicComicOwner(comicId)
+      if (ownerId === null) {
+        throw notFoundError()
+      }
+      if (ownerId === userId) {
+        throw ownComicRatingError()
+      }
+      // The comic may have been hidden between the two statements.
+      if (!(await comics.setRating(userId, comicId, rating))) {
+        throw notFoundError()
+      }
+      return comics.findRatingSummary(userId, comicId)
+    },
+
+    /**
+     * Removes the rating; removing what is not there succeeds. A rating can be removed also after the comic was hidden,
+     * but only by a reader who has a row for it: for anyone else a hidden comic is the same 404 as a missing one.
+     */
+    async clearRating(userId: number, comicId: number): Promise<RatingResponse> {
+      if (!(await comics.clearRating(userId, comicId)) && (await comics.findPublicComicOwner(comicId)) === null) {
+        throw notFoundError()
+      }
+      return comics.findRatingSummary(userId, comicId)
     },
   }
 }

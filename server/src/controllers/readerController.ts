@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import type { Request, RequestHandler } from 'express'
-import { libraryQuerySchema } from '@mataink/shared'
+import { libraryQuerySchema, ratingBodySchema } from '@mataink/shared'
 import { unauthorizedError } from '../errors.js'
 import { requireRole } from '../middleware/auth.js'
 import type { createRateLimiters } from '../middleware/rateLimit.js'
@@ -11,11 +11,30 @@ import { parseId } from './params.js'
 export interface ReaderControllerDependencies {
   reader: ReaderService
   optionalAuth: RequestHandler
+  requireAuth: RequestHandler
   rateLimiters: ReturnType<typeof createRateLimiters>
 }
 
+function userIdOf(req: Request): number {
+  if (!req.auth) {
+    throw unauthorizedError()
+  }
+  return req.auth.userId
+}
+
+/** For answers that hold the viewer's own state: no cache, private or shared, keeps them. */
+const noStore: RequestHandler = (_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store')
+  next()
+}
+
 /** Reading mode endpoints; mounted under /api. */
-export function createReaderController({ reader, optionalAuth, rateLimiters }: ReaderControllerDependencies): Router {
+export function createReaderController({
+  reader,
+  optionalAuth,
+  requireAuth,
+  rateLimiters,
+}: ReaderControllerDependencies): Router {
   const router = Router()
 
   // Page links are signed for the viewer, so they must not be stored by shared caches.
@@ -29,6 +48,17 @@ export function createReaderController({ reader, optionalAuth, rateLimiters }: R
     res.json(await reader.recordView(parseId(req.params.comicId), parseId(req.params.number), req.auth))
   })
 
+  // The reader's own rating. Only readers rate (a moderator is not one, ТЗ 4.1.2-23), authors included, except their own
+  // comic. noStore comes first, so that the refusals of the checks after it are not stored either.
+  router.put('/comics/:comicId/rating', noStore, requireAuth, requireRole('reader'), rateLimiters.write, async (req, res) => {
+    const { rating } = parseInput(ratingBodySchema, req.body)
+    res.json(await reader.setRating(userIdOf(req), parseId(req.params.comicId), rating))
+  })
+
+  router.delete('/comics/:comicId/rating', noStore, requireAuth, requireRole('reader'), rateLimiters.write, async (req, res) => {
+    res.json(await reader.clearRating(userIdOf(req), parseId(req.params.comicId)))
+  })
+
   return router
 }
 
@@ -36,13 +66,6 @@ export interface LibraryControllerDependencies {
   reader: ReaderService
   requireAuth: RequestHandler
   rateLimiters: ReturnType<typeof createRateLimiters>
-}
-
-function userIdOf(req: Request): number {
-  if (!req.auth) {
-    throw unauthorizedError()
-  }
-  return req.auth.userId
 }
 
 /** Mounted under /api/library. For readers, authors included; a moderator is not a reader (ТЗ 4.1.2-23). */

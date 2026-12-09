@@ -1,5 +1,5 @@
 // Typed application errors. The error middleware turns them into HTTP responses; their messages are shown to users.
-import { MODERATION_MESSAGES, PROFILE_MESSAGES } from '@mataink/shared'
+import { MODERATION_MESSAGES, PROFILE_MESSAGES, RATING_MESSAGES } from '@mataink/shared'
 import type { ApiErrorCode } from '@mataink/shared'
 
 export class AppError extends Error {
@@ -58,6 +58,8 @@ export const attemptsLockedError = () => new AppError(429, 'ATTEMPTS_LOCKED', PR
 export const unauthorizedError = () => new AppError(401, 'UNAUTHORIZED', 'Потрібно увійти в акаунт')
 
 export const forbiddenError = () => new AppError(403, 'FORBIDDEN', 'Недостатньо прав')
+
+export const ownComicRatingError = () => new AppError(403, 'FORBIDDEN', RATING_MESSAGES.ownComic)
 
 export const notFoundError = () => new AppError(404, 'NOT_FOUND', 'Ресурс не знайдено')
 

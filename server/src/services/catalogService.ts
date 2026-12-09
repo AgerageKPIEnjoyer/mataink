@@ -8,6 +8,7 @@ import type {
   EpisodeListQuery,
   EpisodeListResponse,
   GenreDto,
+  RatingAccess,
 } from '@mataink/shared'
 import { notFoundError } from '../errors.js'
 import type { TransactionRunner } from '../db/transaction.js'
@@ -31,6 +32,17 @@ export const toComicListItems = (cards: ComicListRow[], storage: StorageService)
       averageRating: card.averageRating,
     })),
   )
+
+/**
+ * What the comic page offers for rating. A guest is offered it (the click leads to the login). A moderator is not a
+ * reader (ТЗ 4.1.2-23), and a hidden comic ('purchased_only', seen only by its buyers) cannot be rated any more.
+ */
+export function ratingAccessOf(auth: AuthContext | undefined, access: ComicAccess, ownerId: number): RatingAccess {
+  if (auth?.role === 'moderator' || access !== 'full') {
+    return 'unavailable'
+  }
+  return auth?.userId === ownerId ? 'own_comic' : 'open'
+}
 
 export interface CatalogServiceDependencies {
   comics: ComicRepository
@@ -84,12 +96,13 @@ export function createCatalogService({ comics, storage, runInTransaction, logger
       if (!comic) {
         throw notFoundError()
       }
-      const [coverUrl, avatarUrl, episodesCount, inLibrary] = await Promise.all([
+      const [coverUrl, avatarUrl, episodesCount, inLibrary, myRating] = await Promise.all([
         storage.resolveMediaUrl(comic.coverUrl),
         storage.resolveMediaUrl(comic.authorAvatar),
         comics.countEpisodes(comicId, auth?.userId ?? null, access),
-        // Only a reader has a library (ТЗ 4.1.2-23).
+        // Only a reader has a library and a rating (ТЗ 4.1.2-23).
         auth?.role === 'reader' ? comics.isInLibrary(auth.userId, comicId) : false,
+        auth?.role === 'reader' ? comics.findOwnRating(auth.userId, comicId) : null,
       ])
       return {
         id: comic.id,
@@ -100,6 +113,8 @@ export function createCatalogService({ comics, storage, runInTransaction, logger
         credits: comic.credits,
         averageRating: comic.averageRating,
         ratingsCount: comic.ratingsCount,
+        myRating,
+        ratingAccess: ratingAccessOf(auth, access, comic.ownerId),
         viewsCount: comic.viewsCount,
         episodesCount,
         author: {

@@ -7,6 +7,7 @@ import type { Queryable } from '../db/transaction.js'
 import { createAuthoringQueries } from './comicAuthoring.js'
 import { createLibraryQueries } from './comicLibrary.js'
 import { createModerationQueries } from './comicModeration.js'
+import { AVERAGE_RATING_SQL, createRatingQueries } from './comicRating.js'
 
 // --- Visibility rules ------------------------------------------------------------------------------------------
 
@@ -67,6 +68,7 @@ export interface ComicDetailRow {
   averageRating: number | null
   ratingsCount: number
   viewsCount: number
+  ownerId: number
   authorNickname: string
   authorAvatar: string | null
   authorBio: string | null
@@ -123,6 +125,8 @@ export function createComicRepository(db: Queryable) {
     ...createModerationQueries(db),
     // The reader's library: see comicLibrary.ts.
     ...createLibraryQueries(db, { comicIsPublic: COMIC_IS_PUBLIC, released }),
+    // The rating of a comic: see comicRating.ts.
+    ...createRatingQueries(db, { comicIsPublic: COMIC_IS_PUBLIC }),
 
     async listGenres(): Promise<GenreDto[]> {
       const result = await db.query<GenreDto>('SELECT id, name FROM genre ORDER BY id')
@@ -170,7 +174,7 @@ export function createComicRepository(db: Queryable) {
       }
       const result = await db.query<ComicListRow>(
         `SELECT c.id, c.title, c.cover_url AS "coverUrl",
-                (SELECT round(avg(rc.rating)::numeric, 1)::float8 FROM reader_comic rc WHERE rc.comic_id = c.id) AS "averageRating",
+                (SELECT ${AVERAGE_RATING_SQL} FROM reader_comic rc WHERE rc.comic_id = c.id) AS "averageRating",
                 COALESCE((SELECT json_agg(json_build_object('id', g.id, 'name', g.name) ORDER BY g.id)
                             FROM comic_genre cg JOIN genre g ON g.id = cg.genre_id
                            WHERE cg.comic_id = c.id), '[]'::json) AS genres,
@@ -204,7 +208,7 @@ export function createComicRepository(db: Queryable) {
 
     async findComicDetail(comicId: number): Promise<ComicDetailRow | null> {
       const result = await db.query<ComicDetailRow>(
-        `SELECT c.id, c.title, c.synopsis, c.cover_url AS "coverUrl",
+        `SELECT c.id, c.title, c.synopsis, c.cover_url AS "coverUrl", c.owner_id AS "ownerId",
                 u.nickname AS "authorNickname", u.avatar_url AS "authorAvatar",
                 ap.bio AS "authorBio", ap.social_links AS "authorSocialLinks",
                 COALESCE((SELECT json_agg(json_build_object('id', g.id, 'name', g.name) ORDER BY g.id)
@@ -212,7 +216,7 @@ export function createComicRepository(db: Queryable) {
                            WHERE cg.comic_id = c.id), '[]'::json) AS genres,
                 COALESCE((SELECT json_agg(json_build_object('name', cr.person_name, 'role', cr.credit_role) ORDER BY cr.id)
                             FROM comic_credit cr WHERE cr.comic_id = c.id), '[]'::json) AS credits,
-                (SELECT round(avg(rc.rating)::numeric, 1)::float8 FROM reader_comic rc WHERE rc.comic_id = c.id) AS "averageRating",
+                (SELECT ${AVERAGE_RATING_SQL} FROM reader_comic rc WHERE rc.comic_id = c.id) AS "averageRating",
                 (SELECT count(rc.rating)::int FROM reader_comic rc WHERE rc.comic_id = c.id) AS "ratingsCount",
                 (SELECT coalesce(sum(e.views_count), 0)::float8
                    FROM episode e WHERE e.comic_id = c.id AND ${isPublicEpisode('e')}) AS "viewsCount"

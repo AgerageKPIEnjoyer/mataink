@@ -168,6 +168,7 @@ export function createApp({
     createReaderController({
       reader,
       optionalAuth,
+      requireAuth,
       rateLimiters,
     }),
     createFinanceController(finance),
