@@ -12,10 +12,11 @@
 | Частково | Є лише частина вимоги або цільовий показник не вимірювався |
 | Відкладено | Користувачеві нічого з вимоги недоступно (сама лише таблиця в базі даних не враховується) |
 | Не стосується коду | Технічні засоби, умови експлуатації, склад документів |
-| manual check pending → … | Тести й автоматизовані сценарії пройдені, але ручної перевірки автором проєкту ще не було. Після стрілки — пропонований статус; остаточний визначає автор |
 
 - Тести сервера (`*.test.ts`, `*.itest.ts` без шляху) містяться в `server/tests/`; тести клієнта вказано зі шляхом від
   `client/src/`.
+- Ручну перевірку виконав автор проєкту 09.12.2026: приймальні сценарії МС-23…МС-49 на перебудованому стеку, усі без помилок
+  (`docs/testing.md`, «Ручна перевірка автором»). Це не охоплює інші браузери, програми читання з екрана й справжні пристрої.
 - «ДК-n» — крок димової перевірки `scripts/smoke.mjs`; «МС-n» — приймальний сценарій. Обидва описано в
   `docs/testing.md`.
 - Адреси без методу (`/search`) — сторінки клієнта; з методом (`GET /api/comics`) — запити API.
@@ -24,22 +25,22 @@
 
 | ID | Вимога | Статус | Де реалізовано | Як перевірено | Примітка |
 |---|---|---|---|---|---|
-| 4.1.1-01 | Головна сторінка й шапка | manual check pending → Реалізовано | `/`, `client/src/components/Header.tsx`, `client/src/components/notifications/NotificationBell.tsx` | `notifications.test.ts`, `features/notifications/notifications.test.ts`, `features/moderation/moderatorRoutes.test.ts`, ДК-2, ДК-8, МС-2, МС-25, МС-35 | Значок сповіщень із лічильником (понад 9 показується «9+») та меню користувача. Для модератора логотип веде в чергу, пошуку в шапці немає, пункту «Модерація» немає |
+| 4.1.1-01 | Головна сторінка й шапка | Реалізовано | `/`, `client/src/components/Header.tsx`, `client/src/components/notifications/NotificationBell.tsx` | `notifications.test.ts`, `features/notifications/notifications.test.ts`, `features/moderation/moderatorRoutes.test.ts`, ДК-2, ДК-8, МС-2, МС-25, МС-35 | Значок сповіщень із лічильником (понад 9 показується «9+») та меню користувача. Для модератора логотип веде в чергу, пошуку в шапці немає, пункту «Модерація» немає |
 | 4.1.1-02 | Вхід, нейтральна помилка, блокування після 5 спроб | Реалізовано | `/login`, `POST /api/auth/login` | `auth.test.ts`, МС-1 | — |
 | 4.1.1-03 | Реєстрація | Реалізовано | `/register`, `POST /api/auth/register` | `auth.test.ts`, `features/auth/validation.test.ts`, МС-1 | — |
 | 4.1.1-04 | Пошук і вибір жанру | Реалізовано | `/search`, `GET /api/comics`, `GET /api/genres` | `catalog.test.ts`, `features/catalog/searchParams.test.ts`, МС-2 | — |
-| 4.1.1-05 | Сторінка твору | manual check pending → Реалізовано | `/comics/:comicId`, `GET /api/comics/:comicId`, `GET /api/comics/:comicId/episodes`, `PUT` і `DELETE /api/comics/:comicId/rating`, `client/src/components/RatingControl.tsx` | `comic.test.ts`, `library.test.ts`, `rating.test.ts`, `nginxConfig.test.ts`, `features/catalog/catalogHelpers.test.ts`, `features/rating/rating.test.ts`, МС-3, МС-26, МС-39–МС-42, ДК-18 | «Ваша оцінка» з п’яти зірок (рис. 4.5), середня оцінка з кількістю оцінок («4.6 (8)»). Кнопка бібліотеки та оцінювання ще не перевірені автором вручну |
+| 4.1.1-05 | Сторінка твору | Реалізовано | `/comics/:comicId`, `GET /api/comics/:comicId`, `GET /api/comics/:comicId/episodes`, `PUT` і `DELETE /api/comics/:comicId/rating`, `client/src/components/RatingControl.tsx` | `comic.test.ts`, `library.test.ts`, `rating.test.ts`, `nginxConfig.test.ts`, `features/catalog/catalogHelpers.test.ts`, `features/rating/rating.test.ts`, МС-3, МС-26, МС-39–МС-42, ДК-18 | «Ваша оцінка» з п’яти зірок (рис. 4.5), середня оцінка з кількістю оцінок («4.6 (8)»). Кнопка бібліотеки та оцінювання ще не перевірені автором вручну |
 | 4.1.1-06 | Режим читання, замок платного епізоду | Реалізовано | `/comics/:comicId/episodes/:number`, `GET /api/comics/:comicId/episodes/:number` | `reader.test.ts`, `features/reader/readerState.test.ts`, МС-3, МС-6 | — |
-| 4.1.1-07 | Особистий кабінет (профіль) | manual check pending → Реалізовано | `/profile`, `client/src/pages/ProfilePage.tsx` | `features/profile/profile.test.ts`, МС-23, МС-24, МС-26 | Модератор бачить сповіщення та чергу модерації, без балансу, бібліотеки та історії |
+| 4.1.1-07 | Особистий кабінет (профіль) | Реалізовано | `/profile`, `client/src/pages/ProfilePage.tsx` | `features/profile/profile.test.ts`, МС-23, МС-24, МС-26 | Модератор бачить сповіщення та чергу модерації, без балансу, бібліотеки та історії |
 | 4.1.1-08 | Вікна поповнення та купівлі | Реалізовано | `client/src/components/finance/TopUpModal.tsx`, `client/src/components/finance/PurchaseModal.tsx` | `features/finance/topUpFlow.test.ts`, `features/finance/financeHelpers.test.ts`, МС-4, МС-5, МС-6 | — |
-| 4.1.1-09 | Форма публікації епізоду | manual check pending → Реалізовано | `/author/comics/:comicId/episodes/new`, `/author/episodes/:episodeId/edit`, `client/src/features/author/fileDrop.ts` | `features/author/forms.test.ts`, `features/author/fileDrop.test.ts`, `publishDate.test.ts`, МС-10, МС-32, МС-33, МС-34, ДК-12 | CBR — див. 4.5.1-01. Файли (обкладинка, превʼю, сторінки, архів) можна перетягувати на зони форми; дата публікації — не в минулому й не пізніше ніж через 6 місяців, перевіряється лише змінена дата |
+| 4.1.1-09 | Форма публікації епізоду | Реалізовано | `/author/comics/:comicId/episodes/new`, `/author/episodes/:episodeId/edit`, `client/src/features/author/fileDrop.ts` | `features/author/forms.test.ts`, `features/author/fileDrop.test.ts`, `publishDate.test.ts`, МС-10, МС-32, МС-33, МС-34, ДК-12 | CBR — див. 4.5.1-01. Файли (обкладинка, превʼю, сторінки, архів) можна перетягувати на зони форми; дата публікації — не в минулому й не пізніше ніж через 6 місяців, перевіряється лише змінена дата |
 | 4.1.1-10 | Черга модерації | Частково | `/moderation`, `GET /api/moderation/queue` | `moderation.test.ts`, МС-11 | «Подано» показує дату створення; позначка завжди «Новий» |
 | 4.1.1-11 | Сторінка результатів пошуку | Реалізовано | `/search` | `catalog.test.ts`, `features/catalog/searchParams.test.ts`, МС-2 | — |
-| 4.1.1-12 | Особиста бібліотека | manual check pending → Частково | `/library`, `GET /api/library`, `GET /api/library/purchases` | `library.test.ts`, `features/library/library.test.ts`, МС-26, МС-27 | Немає історії читання (вкладка неактивна), позначки нових епізодів і кнопки «Продовжити» |
+| 4.1.1-12 | Особиста бібліотека | Частково | `/library`, `GET /api/library`, `GET /api/library/purchases` | `library.test.ts`, `features/library/library.test.ts`, МС-26, МС-27 | Є вкладки «Збережені твори» й «Придбані епізоди». Вкладку «Історія читання» навмисно не показано (відхилення № 22); немає позначки нових епізодів і кнопки «Продовжити» |
 | 4.1.1-13 | Налаштування профілю | Реалізовано | `/profile/settings`, `PATCH /api/profile`, `PUT /api/profile/avatar`, `POST /api/auth/password` | `profile.test.ts`, `features/profile/profile.test.ts`, МС-24 | Додано «Видалити аватар». Форма відкривається лише кнопкою «Редагувати»; піктограми налаштувань на сторінці профілю немає (відхилення ТЗ № 16) |
 | 4.1.1-14 | Історія фінансових операцій | Реалізовано | `/transactions`, `GET /api/transactions` | `transactions.test.ts`, МС-8 | Додано колонку «Опис» |
 | 4.1.1-15 | Створення проєкту | Реалізовано | `/author/comics/new`, `POST /api/author/comics` | `author.test.ts`, `features/author/forms.test.ts`, МС-10, ДК-11 | — |
-| 4.1.1-16 | Кабінет автора | manual check pending → Реалізовано | `/author`, `GET /api/author/comics`, `GET /api/author/stats`, `GET /api/author/finance`, `GET /api/author/profile`, `POST /api/author/episodes/:id/restore` | `authorCabinet.test.ts`, `episodeRestore.test.ts`, `features/author/cabinetExtras.test.ts`, `features/author/cabinet.test.ts`, МС-14, МС-36, МС-37 | Чотири розділи зроблено вкладками. Додано розділ «Приховані епізоди» з «Відновити»; «Видалити» неактивне для епізоду на модерації й для проєкту з таким епізодом |
+| 4.1.1-16 | Кабінет автора | Реалізовано | `/author`, `GET /api/author/comics`, `GET /api/author/stats`, `GET /api/author/finance`, `GET /api/author/profile`, `POST /api/author/episodes/:id/restore` | `authorCabinet.test.ts`, `episodeRestore.test.ts`, `features/author/cabinetExtras.test.ts`, `features/author/cabinet.test.ts`, МС-14, МС-36, МС-37 | Чотири розділи зроблено вкладками. Додано розділ «Приховані епізоди» з «Відновити»; «Видалити» неактивне для епізоду на модерації й для проєкту з таким епізодом |
 | 4.1.1-17 | Режим інспекції | Реалізовано | `/moderation/episodes/:episodeId`, `GET /api/moderation/episodes/:id` | `moderation.test.ts`, МС-11 | — |
 
 ## 4.1.2 Облік користувачів
@@ -52,23 +53,23 @@
 | 4.1.2-04 | Редагування аватара, нікнейма, e-mail | Реалізовано | `PATCH /api/profile`, `PUT /api/profile/avatar`, `DELETE /api/profile/avatar` | `profile.test.ts`, МС-24, ДК-15 | Зміна e-mail потребує поточного пароля |
 | 4.1.2-05 | Зміна пароля | Реалізовано | `POST /api/auth/password` | `profile.test.ts`, МС-24 | Інші сеанси завершуються; вже виданий токен діє ще до 15 хвилин |
 | 4.1.2-06 | Вихід із системи | Реалізовано | `POST /api/auth/logout` | `auth.test.ts`, МС-1, МС-24 | — |
-| 4.1.2-07 | Перегляд сповіщень і листи на e-mail | manual check pending → Реалізовано | `/notifications`, `GET /api/notifications`, `server/src/services/emailDelivery.ts` | `notifications.test.ts`, `email.test.ts`, ДК-16, МС-25, МС-29, МС-30 | Листи перевірено лише з тестовим SMTP (Mailpit); входу SMTP й TLS немає. Сповіщення про купівлю епізоду на e-mail не надсилається |
+| 4.1.2-07 | Перегляд сповіщень і листи на e-mail | Реалізовано | `/notifications`, `GET /api/notifications`, `server/src/services/emailDelivery.ts` | `notifications.test.ts`, `email.test.ts`, ДК-16, МС-25, МС-29, МС-30 | Листи перевірено лише з тестовим SMTP (Mailpit); входу SMTP й TLS немає. Сповіщення про купівлю епізоду на e-mail не надсилається |
 | 4.1.2-08 | Історія читання | Відкладено | — | — | — |
-| 4.1.2-09 | Керування бібліотекою | manual check pending → Реалізовано | `/library`, `GET /api/library`, `DELETE /api/library/:comicId`, `GET /api/library/purchases` | `library.test.ts`, `features/library/library.test.ts`, МС-26, МС-27, ДК-17 | Придбані епізоди лишаються в списку й після приховування |
+| 4.1.2-09 | Керування бібліотекою | Реалізовано | `/library`, `GET /api/library`, `DELETE /api/library/:comicId`, `GET /api/library/purchases` | `library.test.ts`, `features/library/library.test.ts`, МС-26, МС-27, ДК-17 | Придбані епізоди лишаються в списку й після приховування |
 | 4.1.2-10 | Баланс та історія транзакцій | Реалізовано | `/transactions`, `GET /api/transactions` | `transactions.test.ts`, МС-5, МС-8 | — |
 | 4.1.2-11 | «Стати автором» | Реалізовано | `/profile`, `POST /api/author/activate` | `author.test.ts`, `features/profile/profile.test.ts`, МС-24 | Кнопка на сторінці профілю, з підтвердженням |
 | 4.1.2-12 | Редагування публічного профілю автора | Реалізовано | `/author`, `PATCH /api/author/profile` | `authorCabinet.test.ts`, МС-14 | — |
-| 4.1.2-13 | Статистика автора | manual check pending → Реалізовано | `GET /api/author/stats` | `authorCabinet.test.ts`, `library.test.ts`, МС-14, МС-26 | Перегляди та кількість користувачів, у яких твори автора є в бібліотеці |
+| 4.1.2-13 | Статистика автора | Реалізовано | `GET /api/author/stats` | `authorCabinet.test.ts`, `library.test.ts`, МС-14, МС-26 | Перегляди та кількість користувачів, у яких твори автора є в бібліотеці |
 | 4.1.2-14 | Статуси поданих робіт | Реалізовано | `/author`, `GET /api/author/comics` | `author.test.ts`, МС-11 | — |
 | 4.1.2-15 | Черга нових і змінених елементів | Частково | `GET /api/moderation/queue` | `moderation.test.ts` | Лише нові епізоди; порядок за датою створення |
 | 4.1.2-16 | Перегляд кадрів і описів | Реалізовано | `/moderation/episodes/:episodeId` | `moderation.test.ts`, МС-11 | — |
 | 4.1.2-17 | Ручна перевірка на плагіат | Реалізовано | `client/src/features/moderation/moderation.ts` (контрольний список) | МС-11 | Перевірку виконує модератор зовнішніми засобами |
 | 4.1.2-18 | Схвалити, відхилити, повернути | Реалізовано | `POST /api/moderation/episodes/:id/verdict` | `moderation.test.ts`, МС-11, МС-12, ДК-13 | — |
-| 4.1.2-19 | Звіти авторам із причинами | manual check pending → Реалізовано | `/author`, `/notifications`, `server/src/services/notificationService.ts`, `server/src/services/emailDelivery.ts` | `moderation.test.ts`, `email.test.ts`, МС-11, МС-28, МС-29 | Коментар видно в кабінеті, сповіщенні та листі |
+| 4.1.2-19 | Звіти авторам із причинами | Реалізовано | `/author`, `/notifications`, `server/src/services/notificationService.ts`, `server/src/services/emailDelivery.ts` | `moderation.test.ts`, `email.test.ts`, МС-11, МС-28, МС-29 | Коментар видно в кабінеті, сповіщенні та листі |
 | 4.1.2-20 | Унікальність e-mail без урахування регістру | Реалізовано | `db/init/01_schema.sql` | `auth.test.ts` | — |
 | 4.1.2-21 | Хешування bcrypt | Реалізовано | `server/src/services/securityService.ts` | `auth.test.ts` | — |
 | 4.1.2-22 | Ролі призначає система | Реалізовано | `db/init/03_moderator.sql`, `server/src/services/securityService.ts` | `auth.test.ts`, `seed.test.ts` | — |
-| 4.1.2-23 | Модератор — службова роль | manual check pending → Реалізовано | `server/src/middleware/auth.ts`, `db/init/01_schema.sql`, `client/src/features/moderation/moderatorRoutes.ts` | `topUp.test.ts`, `purchase.test.ts`, `author.test.ts`, `library.test.ts`, `seed.test.ts`, `features/moderation/moderatorRoutes.test.ts`, МС-8, МС-23, МС-26, МС-35 | Модератор не оцінює й не вподобає: сервер відповідає 403, а в клієнті зірок і серця для нього не показано (4.1.5-07, 4.1.5-08). У клієнті модератор після входу потрапляє в чергу, а сторінки не його розділів переспрямовують у чергу; це лише навігація, права перевіряє сервер |
+| 4.1.2-23 | Модератор — службова роль | Реалізовано | `server/src/middleware/auth.ts`, `db/init/01_schema.sql`, `client/src/features/moderation/moderatorRoutes.ts` | `topUp.test.ts`, `purchase.test.ts`, `author.test.ts`, `library.test.ts`, `seed.test.ts`, `features/moderation/moderatorRoutes.test.ts`, МС-8, МС-23, МС-26, МС-35 | Модератор не оцінює й не вподобає: сервер відповідає 403, а в клієнті зірок і серця для нього не показано (4.1.5-07, 4.1.5-08). У клієнті модератор після входу потрапляє в чергу, а сторінки не його розділів переспрямовують у чергу; це лише навігація, права перевіряє сервер |
 | 4.1.2-24 | Незмінний аудит дій модератора | Реалізовано | `db/init/01_schema.sql` (тригери `moderation_audit`) | `moderation.test.ts` | — |
 
 ## 4.1.3 Управління контентом та читання
@@ -79,7 +80,7 @@
 | 4.1.3-02 | Пошук, фільтр, 20 на сторінку, сортування | Реалізовано | `GET /api/comics` | `catalog.test.ts`, `seedDev.test.ts`, МС-2 | — |
 | 4.1.3-03 | Сторінка твору для гостя | Реалізовано | `/comics/:comicId` | `comic.test.ts`, МС-3 | — |
 | 4.1.3-04 | Читання безкоштовних розділів | Реалізовано | `GET /api/comics/:comicId/episodes/:number` | `reader.test.ts`, МС-3, ДК-10 | — |
-| 4.1.3-05 | Додавання в бібліотеку | manual check pending → Реалізовано | `PUT /api/library/:comicId`, `client/src/components/library/LibraryButton.tsx` | `library.test.ts`, `features/library/library.test.ts`, МС-26, ДК-17 | Про нові епізоди збережених творів приходять сповіщення |
+| 4.1.3-05 | Додавання в бібліотеку | Реалізовано | `PUT /api/library/:comicId`, `client/src/components/library/LibraryButton.tsx` | `library.test.ts`, `features/library/library.test.ts`, МС-26, ДК-17 | Про нові епізоди збережених творів приходять сповіщення |
 | 4.1.3-06 | Збереження прогресу читання | Відкладено | — | — | Індикатор позиції є, позиція не зберігається |
 | 4.1.3-07 | Купівля епізоду назавжди | Реалізовано | `POST /api/comics/:comicId/episodes/:number/purchase` | `purchase.test.ts`, МС-6, ДК-14 | — |
 | 4.1.3-08 | Режим читання з вертикальним скролінгом | Реалізовано | `client/src/pages/ReaderPage.tsx` | МС-3, МС-6 | Сторінки CBZ показуються як окремі зображення |
@@ -87,9 +88,9 @@
 | 4.1.3-10 | Створення проєкту | Реалізовано | `POST /api/author/comics` | `author.test.ts`, МС-10, ДК-11 | — |
 | 4.1.3-11 | Завантаження CBR, CBZ або зображень | Частково | `POST /api/author/episodes/:id/pages`, `POST /api/author/episodes/:id/archive` | `upload.test.ts`, `cbz.test.ts`, МС-10, ДК-12 | CBR відхиляється з поясненням |
 | 4.1.3-12 | Редагування опублікованого з повторною модерацією | Відкладено | — | — | Для опублікованого змінюється лише вартість; чернетки та повернені епізоди редагуються |
-| 4.1.3-13 | Тип доступу, ціна, дата публікації | manual check pending → Реалізовано | `POST /api/author/comics/:comicId/episodes`, `server/src/jobs/publicationJob.ts`, `shared/src/author.ts` | `author.test.ts`, `publishDate.test.ts`, `moderation.test.ts`, `features/author/forms.test.ts`, МС-13, МС-33 | Дата не раніше ніж зараз і не пізніше ніж через 6 календарних місяців (відхилення ТЗ № 12) |
+| 4.1.3-13 | Тип доступу, ціна, дата публікації | Реалізовано | `POST /api/author/comics/:comicId/episodes`, `server/src/jobs/publicationJob.ts`, `shared/src/author.ts` | `author.test.ts`, `publishDate.test.ts`, `moderation.test.ts`, `features/author/forms.test.ts`, МС-13, МС-33 | Дата не раніше ніж зараз і не пізніше ніж через 6 календарних місяців (відхилення ТЗ № 12) |
 | 4.1.3-14 | Чернетка та надсилання на модерацію | Реалізовано | `POST /api/author/episodes/:id/submit` | `author.test.ts`, МС-10 | — |
-| 4.1.3-15 | Видалення; придбане лише приховується | manual check pending → Реалізовано | `DELETE /api/author/comics/:id`, `DELETE /api/author/episodes/:id`, `POST /api/author/episodes/:id/restore` | `author.test.ts`, `episodeRestore.test.ts`, `moderation.test.ts`, `features/author/cabinet.test.ts`, МС-36, МС-37, ДК-21 | Епізод чи проєкт на модерації видалити не можна (409); прихований автором епізод можна відновити, відхилений — ні; номери зберігаються (відхилення ТЗ № 14) |
+| 4.1.3-15 | Видалення; придбане лише приховується | Реалізовано | `DELETE /api/author/comics/:id`, `DELETE /api/author/episodes/:id`, `POST /api/author/episodes/:id/restore` | `author.test.ts`, `episodeRestore.test.ts`, `moderation.test.ts`, `features/author/cabinet.test.ts`, МС-36, МС-37, ДК-21 | Епізод чи проєкт на модерації видалити не можна (409); прихований автором епізод можна відновити, відхилений — ні; номери зберігаються (відхилення ТЗ № 14) |
 | 4.1.3-16 | Інспекція перед статусом | Реалізовано | `/moderation/episodes/:episodeId` | `moderation.test.ts`, МС-11 | Позначки контрольного списку не зберігаються |
 | 4.1.3-17 | Перевірка метаданих | Реалізовано | `/moderation/episodes/:episodeId` | МС-11 | Виконує модератор |
 | 4.1.3-18 | Вердикт з обов’язковим коментарем | Реалізовано | `POST /api/moderation/episodes/:id/verdict` | `moderation.test.ts`, `features/moderation/moderation.test.ts`, МС-11, МС-12 | — |
@@ -108,7 +109,7 @@
 | 4.1.4-05 | Купівля монет пакетами, Google Pay / Apple Pay | Реалізовано | `POST /api/payments/top-up` | `topUp.test.ts`, `sandbox.test.ts`, `webhook.test.ts`, МС-5 | Платіжний шлюз емульований (4.1.4-16) |
 | 4.1.4-06 | Купівля епізоду; брак коштів веде до поповнення | Реалізовано | `client/src/components/finance/PurchaseModal.tsx` | `purchase.test.ts`, `features/finance/financeHelpers.test.ts`, МС-6, МС-7 | — |
 | 4.1.4-07 | Історія власних операцій | Реалізовано | `GET /api/transactions` | `transactions.test.ts`, МС-8 | — |
-| 4.1.4-08 | Ціна епізоду 1–100 монет | manual check pending → Реалізовано | `PATCH /api/author/episodes/:id` | `author.test.ts`, `publishDate.test.ts`, `features/author/forms.test.ts`, МС-34 | Нова ціна діє одразу, зокрема для опублікованого епізоду з датою в минулому: дата під час зміни вартості не перевіряється й лише читається |
+| 4.1.4-08 | Ціна епізоду 1–100 монет | Реалізовано | `PATCH /api/author/episodes/:id` | `author.test.ts`, `publishDate.test.ts`, `features/author/forms.test.ts`, МС-34 | Нова ціна діє одразу, зокрема для опублікованого епізоду з датою в минулому: дата під час зміни вартості не перевіряється й лише читається |
 | 4.1.4-09 | Баланс накопичених монет автора | Реалізовано | `GET /api/author/finance` | `authorCabinet.test.ts`, `purchase.test.ts`, МС-14 | — |
 | 4.1.4-10 | Звіт про продажі за період | Реалізовано | `GET /api/author/finance` | `authorCabinet.test.ts`, МС-14 | Дні за київським часом |
 | 4.1.4-11 | Перевірка ціни під час модерації | Реалізовано | `/moderation/episodes/:episodeId` | `moderation.test.ts`, `author.test.ts`, МС-11 | Межі 1–100 перевіряє також сервер |
@@ -117,7 +118,7 @@
 | 4.1.4-14 | Атомарна купівля без подвійного списання | Реалізовано | `server/src/services/transactionService.ts` | `purchase.test.ts`, `purchaseNotification.test.ts` | Сповіщення покупцю пишеться в тій самій транзакції; порядок блокувань не змінено (нарахування автору лишається останнім) |
 | 4.1.4-15 | Захищена взаємодія зі шлюзом | Частково | `POST /api/payments/webhook`, `server/src/integrations/payment/signature.ts` | `webhook.test.ts` | Підпис перевіряється, зарахування одноразове; HTTPS/TLS немає |
 | 4.1.4-16 | Тестовий режим провайдера | Реалізовано | `server/src/integrations/payment/sandboxGateway.ts` | `sandbox.test.ts`, `config.test.ts`, ДК-14 | — |
-| 4.1.4-17 | Сповіщення про результат оплати | manual check pending → Реалізовано | `client/src/components/finance/TopUpModal.tsx`, `server/src/services/notificationService.ts` | `webhook.test.ts`, `notifications.test.ts`, `purchaseNotification.test.ts`, `features/finance/topUpFlow.test.ts`, МС-5, МС-9, МС-25, МС-38 | Повідомлення у вікні оплати та запис у списку сповіщень. Купівля епізоду дає покупцю сповіщення типу «Оплата» лише в застосунку, без листа (відхилення ТЗ № 15) |
+| 4.1.4-17 | Сповіщення про результат оплати | Реалізовано | `client/src/components/finance/TopUpModal.tsx`, `server/src/services/notificationService.ts` | `webhook.test.ts`, `notifications.test.ts`, `purchaseNotification.test.ts`, `features/finance/topUpFlow.test.ts`, МС-5, МС-9, МС-25, МС-38 | Повідомлення у вікні оплати та запис у списку сповіщень. Купівля епізоду дає покупцю сповіщення типу «Оплата» лише в застосунку, без листа (відхилення ТЗ № 15) |
 
 ## 4.1.5 Життєвий цикл, оцінювання та сповіщення
 
@@ -129,8 +130,8 @@
 | 4.1.5-04 | «Опубліковано» — не раніше дати | Реалізовано | `server/src/jobs/publicationJob.ts` | `moderation.test.ts`, `reader.test.ts`, МС-13 | — |
 | 4.1.5-05 | «Повернено» — повторне подання | Реалізовано | `POST /api/author/episodes/:id/submit` | `moderation.test.ts`, МС-11 | — |
 | 4.1.5-06 | «Відхилено» — без повторного подання | Реалізовано | `server/src/services/episodeRules.ts` | `moderation.test.ts`, `author.test.ts`, МС-12 | — |
-| 4.1.5-07 | Оцінка 1–5, середнє значення | manual check pending → Реалізовано | `PUT` і `DELETE /api/comics/:comicId/rating`, `server/src/repositories/comicRating.ts`, `shared/src/rating.ts`, `client/src/components/RatingControl.tsx` | `rating.test.ts`, `comic.test.ts`, `library.test.ts`, `nginxConfig.test.ts`, `features/rating/rating.test.ts`, МС-39–МС-42, ДК-18 | Ціле 1–5, одна оцінка читача, змінювана й знімна; середнє й кількість рахуються під час запиту. Власний автор оцінювати свій комікс не може (403, відхилення ТЗ № 17) |
-| 4.1.5-08 | Вподобання епізоду | manual check pending → Реалізовано | `PUT` і `DELETE /api/comics/:comicId/episodes/:number/like`, `server/src/repositories/comicLike.ts`, `shared/src/like.ts`, `client/src/components/reader/EpisodeLike.tsx` | `like.test.ts`, `comic.test.ts`, `features/like/like.test.ts`, МС-43–МС-48, ДК-19 | Перемикач: одне вподобання читача на епізод; кількість рахується під час запиту. Серце лише внизу сторінки режиму читання, у списку епізодів — тільки показ (відхилення ТЗ № 18). Власний автор вподобати свій епізод не може (403); платний непридбаний епізод — теж (403) |
+| 4.1.5-07 | Оцінка 1–5, середнє значення | Реалізовано | `PUT` і `DELETE /api/comics/:comicId/rating`, `server/src/repositories/comicRating.ts`, `shared/src/rating.ts`, `client/src/components/RatingControl.tsx` | `rating.test.ts`, `comic.test.ts`, `library.test.ts`, `nginxConfig.test.ts`, `features/rating/rating.test.ts`, МС-39–МС-42, ДК-18 | Ціле 1–5, одна оцінка читача, змінювана й знімна; середнє й кількість рахуються під час запиту. Власний автор оцінювати свій комікс не може (403, відхилення ТЗ № 17) |
+| 4.1.5-08 | Вподобання епізоду | Реалізовано | `PUT` і `DELETE /api/comics/:comicId/episodes/:number/like`, `server/src/repositories/comicLike.ts`, `shared/src/like.ts`, `client/src/components/reader/EpisodeLike.tsx` | `like.test.ts`, `comic.test.ts`, `features/like/like.test.ts`, МС-43–МС-48, ДК-19 | Перемикач: одне вподобання читача на епізод; кількість рахується під час запиту. Серце лише внизу сторінки режиму читання, у списку епізодів — тільки показ (відхилення ТЗ № 18). Власний автор вподобати свій епізод не може (403); платний непридбаний епізод — теж (403) |
 | 4.1.5-09 | Перегляд не частіше 1 разу на 24 год / сесію | Реалізовано | `POST /api/comics/:comicId/episodes/:number/view` | `view.test.ts`, `features/reader/readerState.test.ts`, МС-3 | Для гостя правило сесії забезпечує лише клієнт |
 
 ## Вимоги 4.2
@@ -174,8 +175,8 @@
 | 4.5.1-03 | Метадані UTF-8, набір символів, JSON і multipart | Реалізовано | `shared/src/content.ts` | `sharedContent.test.ts`, `author.test.ts` | — |
 | 4.5.1-04 | Довжини назви, анотації, нікнейма | Реалізовано | `shared/src/content.ts`, `db/init/01_schema.sql` | `sharedContent.test.ts`, `author.test.ts`, `authUnits.test.ts`, `profile.test.ts` | — |
 | 4.5.2-01 | JSON із даними транзакцій | Реалізовано | `GET /api/transactions`, `shared/src/finance.ts` | `transactions.test.ts` | — |
-| 4.5.2-02 | Файли .log | manual check pending → Реалізовано | `server/src/logger.ts` (`app.log`), `server/src/db/pool.ts`, `server/src/db/outageTracker.ts`, `server/src/middleware/uploadAudit.ts` | `auth.test.ts`, `profile.test.ts`, `scheduler.test.ts`, `sandbox.test.ts`, `uploadLog.test.ts`, `dbOutage.test.ts`, МС-18, МС-49 | Усі чотири категорії ТЗ мають події (таблиця «Журнал системи» нижче): зокрема `db_connection_restored` після відновлення бази й `upload_rejected` для кожної відмови файлу, також за розміром (413) та іншими відмовами форми. Файл не ротується. IP та id користувача пишуться, адреси e-mail, паролі й токени — ні |
-| 4.5.2-03 | Звіти про модерацію | manual check pending → Реалізовано | `/author`, `server/src/services/notificationService.ts`, `server/src/services/emailDelivery.ts` | `moderation.test.ts`, `email.test.ts`, МС-11, МС-28, МС-29 | Запис аудиту, коментар у кабінеті, сповіщення та текстовий лист UTF-8. У тексті епізод названо номером, назвою й коміксом; числовий ID є лише в записі аудиту |
+| 4.5.2-02 | Файли .log | Реалізовано | `server/src/logger.ts` (`app.log`), `server/src/db/pool.ts`, `server/src/db/outageTracker.ts`, `server/src/middleware/uploadAudit.ts` | `auth.test.ts`, `profile.test.ts`, `scheduler.test.ts`, `sandbox.test.ts`, `uploadLog.test.ts`, `dbOutage.test.ts`, МС-18, МС-49 | Усі чотири категорії ТЗ мають події (таблиця «Журнал системи» нижче): зокрема `db_connection_restored` після відновлення бази й `upload_rejected` для кожної відмови файлу, також за розміром (413) та іншими відмовами форми. Файл не ротується. IP та id користувача пишуться, адреси e-mail, паролі й токени — ні |
+| 4.5.2-03 | Звіти про модерацію | Реалізовано | `/author`, `server/src/services/notificationService.ts`, `server/src/services/emailDelivery.ts` | `moderation.test.ts`, `email.test.ts`, МС-11, МС-28, МС-29 | Запис аудиту, коментар у кабінеті, сповіщення та текстовий лист UTF-8. У тексті епізод названо номером, назвою й коміксом; числовий ID є лише в записі аудиту |
 | 5.1-01 | Технічне завдання | Не стосується коду | — | — | Документ курсової роботи |
 | 5.1-02 | Пояснювальна записка | Не стосується коду | — | — | Документ курсової роботи |
 | 5.1-03 | Текст програми | Не стосується коду | — | — | Документ курсової роботи |
@@ -185,7 +186,7 @@
 | Розділ | Вимога | Статус | Де реалізовано | Як перевірено | Примітка |
 |---|---|---|---|---|---|
 | 4.1.5 (проєкт) | Статуси проєкту та повторна модерація змін | Частково | `server/src/services/moderationService.ts` | `moderation.test.ts`, `author.test.ts` | Статуси проєкту є; повторної модерації змін немає |
-| 4.1.5 (сповіщення) | У застосунку та на e-mail | manual check pending → Реалізовано | `server/src/services/notificationService.ts`, `server/src/services/emailDelivery.ts` | `notifications.test.ts`, `newEpisode.test.ts`, `email.test.ts`, `purchaseNotification.test.ts`, ДК-16, ДК-20, МС-25, МС-28, МС-29, МС-38 | Вердикт, новий епізод твору з бібліотеки, результат оплати, купівля епізоду (лише в застосунку); обмеження — нижче |
+| 4.1.5 (сповіщення) | У застосунку та на e-mail | Реалізовано | `server/src/services/notificationService.ts`, `server/src/services/emailDelivery.ts` | `notifications.test.ts`, `newEpisode.test.ts`, `email.test.ts`, `purchaseNotification.test.ts`, ДК-16, ДК-20, МС-25, МС-28, МС-29, МС-38 | Вердикт, новий епізод твору з бібліотеки, результат оплати, купівля епізоду (лише в застосунку); обмеження — нижче |
 | 4.2.1 (цілісність) | Ключі, унікальність, перевірки, транзакції | Реалізовано | `db/init/01_schema.sql`, `server/src/db/transaction.ts` | `purchase.test.ts`, `moderation.test.ts`, `webhook.test.ts`, `seed.test.ts` | — |
 | 4.3 | Умови експлуатації | Не стосується коду | — | — | — |
 | 4.5 | Сумісність серверної та клієнтської частин | Частково | `docker-compose.yml` (Linux, Node.js 24, PostgreSQL 18) | МС-17 | Браузер — лише Edge; Chrome, Firefox, Safari, мобільні браузери, Node 22 і 1920×1080 не перевіряли |
@@ -201,10 +202,8 @@
 
 | Статус | Вимоги з ідентифікаторами | Без ідентифікаторів | Разом |
 |---|---|---|---|
-| Реалізовано | 74 | 5 | 79 |
-| manual check pending → Реалізовано | 19 | 1 | 20 |
-| Частково | 10 | 2 | 12 |
-| manual check pending → Частково | 1 | 0 | 1 |
+| Реалізовано | 93 | 6 | 99 |
+| Частково | 11 | 2 | 13 |
 | Відкладено | 5 | 0 | 5 |
 | Не стосується коду | 11 | 4 | 15 |
 | Усього | 120 | 12 | 132 |
@@ -218,7 +217,7 @@
 | Формат CBR | 4.1.3-11, 4.5.1-01 | Розпакування RAR не реалізоване; сервер пропонує зберегти архів як CBZ |
 | Повторна модерація змін (ревізії) | 4.1.1-10, 4.1.2-15, 4.1.3-12, 4.1.5 (проєкт) | Таблиці ревізій є в схемі, але не використовуються |
 | Дата подання в черзі | 4.1.1-10, 4.1.2-15 | Окремого поля дати подання немає за моделлю даних |
-| Історія та прогрес читання | 4.1.1-12, 4.1.2-08, 4.1.3-06 | Позиція читання не зберігається |
+| Історія та прогрес читання | 4.1.1-12, 4.1.2-08, 4.1.3-06 | Позиція читання не зберігається; вкладку історії в бібліотеці навмисно не показано |
 | Позначка нових епізодів і «Продовжити» в бібліотеці | 4.1.1-12 | Залежать від історії читання |
 | Блокування купівель і журнал транзакцій модератора | 4.1.4-12, 4.1.4-13 | Інтерфейсу та API немає |
 | HTTPS | 4.1.4-15, 4.2.2-02 | Обсяг розгортання — локальна демонстрація; TLS має завершуватися на зворотному проксі |
@@ -283,12 +282,13 @@
 | 19 | 4.1.5-07, 4.1.5-08 | Оцінка й вподобання не зникають, коли комікс чи епізод приховано: лічильники рахуються під час запиту й включають приховані епізоди; читач, який має запис, може зняти оцінку чи вподобання (200), без запису прихований твір — 404 |
 | 20 | 4.1.5-07 | Зняти оцінку (`DELETE`) можна: ТЗ каже лише, що оцінку можна змінити. Зняття не чіпає прапорець бібліотеки, а прапорець бібліотеки — оцінки (один рядок `reader_comic`, окремі стовпці) |
 | 21 | усі відповіді з даними глядача | Сторінка твору, список епізодів, режим читання, оцінка й вподобання мають `Cache-Control: private, no-store`; nginx `/api` не кешує (перевіряє `nginxConfig.test.ts`). Це не вимога ТЗ, а наслідок того, що відповіді тепер залежать від глядача |
+| 22 | 4.1.1-12, рис. 4.13 | Вкладки «Історія читання» на сторінці бібліотеки немає зовсім (не неактивної, не з підказкою про майбутню появу): за нею нічого немає, історія читання відкладена (4.1.2-08). ТЗ і рисунок її містять. Лишаються «Збережені твори» та «Придбані епізоди» |
 
 ### Елементи рисунків, відсутні через відкладені функції
 
 - Рис. 4.5: жодного елемента не бракує: «Ваша оцінка» та лічильники вподобань у списку епізодів є. Автор власного коміксу бачить замість зірок пояснення, модератор — нічого.
 - Рис. 4.11: позначка «Оновлений».
-- Рис. 4.13: позначка «Новий епізод», «Наступний непрочитаний», «Продовжити»; вкладка «Історія читання» неактивна.
+- Рис. 4.13: позначка «Новий епізод», «Наступний непрочитаний», «Продовжити»; вкладки «Історія читання» немає (відхилення № 22).
 - Рис. 4.17: «Приховати» / «Показати» (довільне приховування; приховати можна лише видаленням придбаного чи
   розглянутого епізоду, а повернути — «Відновити») та «Зміни на модерації».
 
@@ -413,37 +413,47 @@ cookie й дані карток не пишуться: виклики журна
 
 ### Зміни статусів від попереднього знімка
 
-Попередній знімок (після зрізів F1–F5, до зрізу F6): Реалізовано 74 + 5 (79), «manual check pending → Реалізовано» 18 + 1
-(19), Частково 11 + 2 (13), «manual check pending → Частково» 1, Відкладено 5, не стосується коду 15; усього 132. Тепер:
-Реалізовано 74 + 5 (79), «manual check pending → Реалізовано» 19 + 1 (20), Частково 10 + 2 (12), «manual check pending →
-Частково» 1, Відкладено 5, не стосується коду 15; усього 132. Змінилась одна вимога:
+Попередній знімок (після зрізу F6): Реалізовано 74 + 5 (79), «manual check pending → Реалізовано» 19 + 1 (20), Частково
+10 + 2 (12), «manual check pending → Частково» 1, Відкладено 5, не стосується коду 15; усього 132. Тепер: Реалізовано
+93 + 6 (99), Частково 11 + 2 (13), Відкладено 5, не стосується коду 11 + 4 (15); усього 120 + 12 = 132. Жодна вимога не
+змінила статус по суті: з усіх 21 вимог знято позначку «manual check pending», бо автор вручну пройшов відповідні
+приймальні сценарії (МС-23…МС-49) 09.12.2026 без помилок; пропонований статус став остаточним. Єдина з них, що лишилась
+«Частково», — 4.1.1-12. Окремо за цей зріз: вкладку «Історія читання» прибрано зі сторінки бібліотеки (відхилення № 22),
+без зміни статусу.
 
-| Вимога | Було | Стало | Що змінилося |
+| Вимога | Було | Стало | Чим підтверджено |
 |---|---|---|---|
-| 4.5.2-02 | Частково | manual check pending → Реалізовано | Зріз F6 закрив обидві прогалини журналу: `db_connection_restored` після відновлення бази та `upload_rejected` для кожної відмови файлу, зокрема за розміром (413) та іншими відмовами форми. Пропонований статус — «Реалізовано», ручної перевірки автором ще не було |
+| 4.1.1-01 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-25, МС-35 |
+| 4.1.1-05 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-26, МС-39–МС-42 |
+| 4.1.1-07 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-23, МС-24, МС-26 |
+| 4.1.1-09 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-32–МС-34 |
+| 4.1.1-12 | manual check pending → Частково | Частково | Ручна перевірка автором 09.12.2026: МС-26, МС-27 |
+| 4.1.1-16 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-36, МС-37 |
+| 4.1.2-07 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-25, МС-29, МС-30 |
+| 4.1.2-09 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-26, МС-27 |
+| 4.1.2-13 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-26 |
+| 4.1.2-19 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-28, МС-29 |
+| 4.1.2-23 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-23, МС-26, МС-35 |
+| 4.1.3-05 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-26 |
+| 4.1.3-13 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-33 |
+| 4.1.3-15 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-36, МС-37 |
+| 4.1.4-08 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-34 |
+| 4.1.4-17 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-25, МС-38 |
+| 4.1.5-07 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-39–МС-42 |
+| 4.1.5-08 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-43–МС-48 |
+| 4.5.2-02 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-49 |
+| 4.5.2-03 | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-28, МС-29 |
+| 4.1.5 (сповіщення) | manual check pending → Реалізовано | Реалізовано | Ручна перевірка автором 09.12.2026: МС-25, МС-28, МС-29, МС-38 |
 
-Зміни в попередніх знімках (для довідки). Знімок після F1–F5: три вимоги покращили статус завдяки зрізам F5a і F5b (усі з
-позначкою «manual check pending», пропонований статус — «Реалізовано»; остаточний визначає автор), а 4.5.2-02 було знижено
-з «Реалізовано» до «Частково» після перевірки журналу (прогалини: немає запису про відновлення бази й про відмову за
-розміром файлу).
+Для довідки, зміни попередніх знімків. F5a і F5b: 4.1.1-05 і 4.1.5-07 — з «Частково», 4.1.5-08 — з «Відкладено»
+в «Реалізовано» (оцінювання й вподобання). F6: 4.5.2-02 — з «Частково» в «Реалізовано» (журнал: `db_connection_restored` і
+`upload_rejected` для кожної відмови файлу); перед тим 4.5.2-02 було знижено з «Реалізовано» до «Частково» після перевірки
+журналу (прогалини: відновлення бази й відмова за розміром файлу). Знімок після F1–F3: сім вимог (4.1.1-09, 4.1.1-16,
+4.1.2-23, 4.1.3-13, 4.1.3-15, 4.1.4-08, 4.1.4-17) отримали позначку після змін зрізів F1–F3.
 
-| Вимога | Було | Стало | Що змінилося |
-|---|---|---|---|
-| 4.1.1-05 | Частково | manual check pending → Реалізовано | Оцінювання на сторінці твору (F5a); «Ваша оцінка», середнє з кількістю оцінок |
-| 4.1.5-07 | Частково | manual check pending → Реалізовано | Оцінка 1–5: поставити, змінити, зняти; середнє рахується під час запиту (F5a) |
-| 4.1.5-08 | Відкладено | manual check pending → Реалізовано | Вподобання епізоду: перемикач на сторінці режиму читання (F5b) |
-| 4.1.1-09 | Реалізовано | manual check pending → Реалізовано | Перетягування файлів; межі дати публікації |
-| 4.1.1-16 | Реалізовано | manual check pending → Реалізовано | Розділ «Приховані епізоди», «Відновити», неактивне «Видалити» |
-| 4.1.2-23 | Реалізовано | manual check pending → Реалізовано | Навігація модератора |
-| 4.1.3-13 | Реалізовано | manual check pending → Реалізовано | Обмеження дати публікації 6 місяцями |
-| 4.1.3-15 | Реалізовано | manual check pending → Реалізовано | Відновлення; заборона видалення на модерації |
-| 4.1.4-08 | Реалізовано | manual check pending → Реалізовано | Зміна вартості опублікованого епізоду з датою в минулому |
-| 4.1.4-17 | Реалізовано | manual check pending → Реалізовано | Сповіщення про купівлю епізоду (лише в застосунку) |
-
-Без зміни статусу, але з уточненими примітками й тестами: 4.1.1-13 (піктограму налаштувань прибрано, відхилення № 16),
-4.1.2-23 (модератор не оцінює й не вподобає), 4.1.1-01 (шапка модератора; уже було «manual check pending»),
-4.1.2-07 і 4.1.5 (сповіщення; без листа про купівлю), 4.1.3-20 (масштабування, обкладинка), 4.1.4-14 (сповіщення в
-транзакції купівлі).
+Без зміни статусу, але з уточненими примітками й тестами: 4.1.1-12 (вкладку історії прибрано), 4.1.1-13 (піктограму
+налаштувань прибрано, відхилення № 16), 4.1.2-23 (модератор не оцінює й не вподобає), 4.1.2-07 і 4.1.5 (сповіщення; без
+листа про купівлю), 4.1.3-20 (масштабування, обкладинка), 4.1.4-14 (сповіщення в транзакції купівлі).
 
 ### Усі вимоги не в повному обсязі
 
@@ -452,7 +462,7 @@ cookie й дані карток не пишуться: виклики журна
 | Вимога | Статус | Чого бракує, одним реченням |
 |---|---|---|
 | 4.1.1-10 | Частково | «Подано» показує дату створення епізоду, позначка завжди «Новий» (немає `submitted_at` і ревізій) |
-| 4.1.1-12 | manual check pending → Частково | Немає історії читання, позначки нових епізодів і «Продовжити» |
+| 4.1.1-12 | Частково | Бібліотека має вкладки збережених творів і придбаних епізодів; вкладку історії читання навмисно не показано, немає позначки нових епізодів і «Продовжити» |
 | 4.1.2-15 | Частково | У черзі лише нові епізоди, без змін опублікованого вмісту |
 | 4.1.3-11 | Частково | Формат CBR не підтримується (немає бібліотеки RAR) |
 | 4.1.4-15 | Частково | Підпис webhook перевіряється, але HTTPS немає |
