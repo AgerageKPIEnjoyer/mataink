@@ -54,11 +54,6 @@ function UserActions() {
           </span>
         </button>
       )}
-      {auth.user.role === 'moderator' && (
-        <Link to={MODERATION_HOME} className={styles.navLink}>
-          Модерація
-        </Link>
-      )}
       <NotificationBell />
       <UserMenu user={auth.user} onLogout={auth.logout} />
     </>
@@ -66,14 +61,17 @@ function UserActions() {
 }
 
 export function Header() {
-  const { status } = useAuth()
+  const auth = useAuth()
+  const { status } = auth
+  // A moderator works in the queue: the logo leads there, and there is no catalog to search.
+  const isModerator = auth.status === 'authenticated' && auth.user.role === 'moderator'
 
   return (
     <header className={styles.header}>
-      <Link to="/" className={styles.logo}>
+      <Link to={isModerator ? MODERATION_HOME : '/'} className={styles.logo}>
         MataInk
       </Link>
-      <HeaderSearch />
+      {!isModerator && <HeaderSearch />}
       {/* Empty while the session is being restored, so a logged-in user never sees the guest buttons. */}
       <nav className={styles.actions}>
         {status === 'guest' && <GuestActions />}

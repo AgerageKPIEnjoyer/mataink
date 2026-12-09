@@ -4,14 +4,28 @@ import { getRedirectPath } from '../features/auth/redirect.ts'
 import { useAuth } from '../features/auth/useAuth.ts'
 import { decideRoute } from '../features/author/routeAccess.ts'
 import type { RouteRequirement } from '../features/author/routeAccess.ts'
+import { moderatorRedirect, pathAfterLogin } from '../features/moderation/moderatorRoutes.ts'
 
 /** Pages for guests. After a login or registration this also performs the redirect. */
 export function GuestOnly() {
-  const { status } = useAuth()
+  const auth = useAuth()
   const location = useLocation()
 
-  if (status === 'loading') return null
-  return status === 'authenticated' ? <Navigate to={getRedirectPath(location.state)} replace /> : <Outlet />
+  if (auth.status === 'loading') return null
+  if (auth.status !== 'authenticated') return <Outlet />
+  // A moderator goes to the queue, or back to a page of their own sections (not to the catalog they came from).
+  return <Navigate to={pathAfterLogin(auth.user.role, getRedirectPath(location.state))} replace />
+}
+
+/**
+ * A moderator works in the moderation section (and the profile, settings and notifications) only: any other page is
+ * replaced by the queue. Navigation only, the server checks every request. Everyone else passes through unchanged.
+ */
+export function ModeratorBoundary() {
+  const auth = useAuth()
+  const { pathname, search, hash } = useLocation()
+  const target = moderatorRedirect(auth, `${pathname}${search}${hash}`)
+  return target ? <Navigate to={target} replace /> : <Outlet />
 }
 
 export function RequireAuth() {

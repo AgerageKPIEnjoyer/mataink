@@ -3,7 +3,6 @@ import { Link } from 'react-router'
 import type { UserDto } from '@mataink/shared'
 import { AUTHOR_HOME } from '../features/author/paths.ts'
 import { LIBRARY_HOME } from '../features/library/paths.ts'
-import { MODERATION_HOME } from '../features/moderation/moderation.ts'
 import { PROFILE_HOME } from '../features/profile/paths.ts'
 import { Avatar } from './Avatar.tsx'
 import { ChevronDownIcon } from './icons.tsx'
@@ -83,11 +82,6 @@ export function UserMenu({ user, onLogout }: UserMenuProps) {
           {user.role === 'reader' && (
             <Link to="/transactions" className={styles.item} onClick={() => setOpen(false)}>
               Історія операцій
-            </Link>
-          )}
-          {user.role === 'moderator' && (
-            <Link to={MODERATION_HOME} className={styles.item} onClick={() => setOpen(false)}>
-              Модерація
             </Link>
           )}
           {user.role === 'reader' && user.isAuthor && (
