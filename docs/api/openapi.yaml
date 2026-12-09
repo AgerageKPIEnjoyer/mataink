@@ -814,6 +814,10 @@ paths:
         the price has changed or sales were blocked since. The price charged is the one on the server; expectedPrice
         only guards against buying at a price the user did not see. Checks, in this order: the episode is visible (404),
         already bought (200), free, own comic, sales blocked, price, balance. Limit: 30 requests per minute per user.
+        A NEW purchase also writes one in-app notification of type payment for the buyer, in the same transaction
+        (for example «Придбано епізод 4 «Назва» коміксу «Назва»: −10 монет»). It is never e-mailed (emailed_at is set
+        when the row is written), and nothing is written for a repeated request, a refusal or a rolled-back purchase.
+        The author is not notified.
       security:
         - bearerAuth: []
       parameters:
@@ -1098,7 +1102,9 @@ paths:
       summary: Delete a project, or hide it
       description: >
         A project that nobody bought from and on which no moderator has ruled is deleted for good, with its files.
-        Otherwise it is only hidden; readers who bought an episode keep access.
+        Otherwise it is only hidden; readers who bought an episode keep access. Refused while any episode of the
+        project is on moderation (409 COMIC_LOCKED): the moderator's verdict must not land on a project the author
+        can no longer see. The check runs under the lock of the project, like a submission and a verdict.
       security:
         - bearerAuth: []
       responses:
@@ -1110,6 +1116,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/AuthorRequired' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/AuthorConflict' }
         '429': { $ref: '#/components/responses/UserRateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
 
@@ -1119,8 +1126,9 @@ paths:
       summary: Create an episode (status draft)
       description: >
         The number is the highest one plus one. Price: free means no price, paid means a whole number of coins from 1
-        to 100. publishAt is optional, is date and time with an offset, and must not be in the past (a minute is
-        forgiven).
+        to 100. publishAt is optional, is date and time with an offset, must not be in the past (a minute is
+        forgiven) and must not be more than 6 calendar months ahead (the same minute is forgiven; 400 with the
+        message under details.publishAt).
       security:
         - bearerAuth: []
       parameters:
@@ -1172,7 +1180,9 @@ paths:
         Fields that are not sent stay as they are; the result is checked as a whole. In a draft and after a return
         everything may change. Once the episode is approved or published only the price and the access type may
         change; it applies at once and is not moderated. On moderation or after a rejection nothing may change (409
-        EPISODE_LOCKED). A publishAt that is already stored may be sent back unchanged even if it has passed.
+        EPISODE_LOCKED). The publication date is checked (not in the past, at most 6 months ahead) only when it is
+        being CHANGED: a publishAt that is already stored may be sent back unchanged, even if it has passed, and a
+        price change of a published episode never touches it.
       security:
         - bearerAuth: []
       requestBody:
@@ -1194,7 +1204,8 @@ paths:
       summary: Delete an episode, or hide it
       description: >
         Deleted for good only when nobody bought it and no moderator has ruled on it. Otherwise it is hidden and the
-        readers who bought it keep access.
+        readers who bought it keep access; the author can bring a hidden episode back (POST …/restore). Refused while
+        the episode is on moderation (409 EPISODE_LOCKED). A hidden episode answers 404.
       security:
         - bearerAuth: []
       responses:
@@ -1206,6 +1217,34 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/AuthorRequired' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/AuthorConflict' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/author/episodes/{episodeId}/restore:
+    post:
+      tags: [Author]
+      summary: Bring back an episode the author hid
+      description: >
+        Only an episode that the author hid by deleting it (it had been bought or a moderator had ruled on it). It
+        returns with its own number and status, and appears in the author's list again; purchases are no reason to
+        refuse, because buyers kept their access all along. An episode rejected by a moderator stays hidden: its
+        verdict is final (409 EPISODE_LOCKED). 404 when the episode is not hidden, is not the author's, or its
+        project is hidden. Not repeatable: a second call answers 404. The audit trail is not touched.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: '#/components/parameters/EpisodeId' }
+      responses:
+        '200':
+          description: The episode is listed again
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RestoreResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AuthorRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/AuthorConflict' }
         '429': { $ref: '#/components/responses/UserRateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
 
@@ -1842,7 +1881,7 @@ components:
         title: { type: string, minLength: 1, maxLength: 100 }
         accessType: { type: string, enum: [free, paid] }
         price: { type: integer, minimum: 1, maximum: 100, nullable: true, description: 'Required for paid, forbidden for free' }
-        publishAt: { type: string, format: date-time, nullable: true, description: Not in the past }
+        publishAt: { type: string, format: date-time, nullable: true, description: Not in the past and at most 6 calendar months ahead }
     EpisodePatch:
       type: object
       properties:
@@ -1886,7 +1925,7 @@ components:
         lastVerdict: { allOf: [{ $ref: '#/components/schemas/VerdictSummary' }], nullable: true }
     AuthorComicItem:
       type: object
-      required: [id, title, status, coverUrl, willHide, editable, episodes]
+      required: [id, title, status, coverUrl, willHide, editable, episodes, hiddenEpisodes]
       properties:
         id: { type: integer }
         title: { type: string }
@@ -1897,6 +1936,19 @@ components:
         episodes:
           type: array
           items: { $ref: '#/components/schemas/AuthorEpisodeItem' }
+        hiddenEpisodes:
+          type: array
+          description: Episodes the author hid by deleting them, in the order of their numbers
+          items: { $ref: '#/components/schemas/AuthorHiddenEpisodeItem' }
+    AuthorHiddenEpisodeItem:
+      type: object
+      required: [id, number, title, status, restorable]
+      properties:
+        id: { type: integer }
+        number: { type: integer, description: 'The stored number; gaps in the numbering of a project stay (1, 3, 4)' }
+        title: { type: string }
+        status: { type: string, enum: [draft, on_moderation, approved, published, returned, rejected] }
+        restorable: { type: boolean, description: False only for a rejected episode }
     AuthorComicsResponse:
       type: object
       required: [comics]
@@ -1965,6 +2017,11 @@ components:
       required: [result]
       properties:
         result: { type: string, enum: [deleted, hidden] }
+    RestoreResponse:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [draft, on_moderation, approved, published, returned, rejected], description: The status the episode comes back with }
     PageUploadResponse:
       type: object
       required: [page, pageCount]
@@ -2257,8 +2314,10 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     AuthorConflict:
       description: >
-        The state of the item does not allow this: COMIC_LOCKED, EPISODE_LOCKED (on moderation, rejected, or approved
-        and published for anything but the price), EPISODE_REJECTED, EPISODE_INCOMPLETE (the message lists what is
+        The state of the item does not allow this: COMIC_LOCKED (also when a project is deleted while one of its
+        episodes is on moderation), EPISODE_LOCKED (on moderation, rejected, or approved and published for anything
+        but the price; also when an episode is deleted while on moderation, or a rejected hidden episode is
+        restored), EPISODE_REJECTED, EPISODE_INCOMPLETE (the message lists what is
         missing) or PAGE_LIMIT
       content:
         application/json:
