@@ -4,8 +4,8 @@ info:
   version: 0.1.0
   description: >
     REST API of the online comic library. Messages for users are in Ukrainian. Every error has the shape of
-    the Error schema. Request bodies are JSON and limited to 10 KB, except the uploads of the Author tag, which are multipart/form-data with one file each. Paths under /api/auth and the money paths send
-    Cache-Control: no-store. Money is counted in whole coins.
+    the Error schema. Request bodies are JSON and limited to 10 KB, except the uploads of the Author tag, which are multipart/form-data with one file each. Paths under /api/auth, /api/profile, /api/notifications
+    and /api/library and the money paths send Cache-Control: no-store. Money is counted in whole coins.
 
     JSON and webhook bodies need a Content-Length: without one the answer is 411, and compressed bodies are refused.
     A request can be refused before its body has arrived. The API then reads the rest before answering, at most
@@ -21,6 +21,12 @@ tags:
     description: Catalog, search and comic pages (public)
   - name: Reader
     description: Reading mode and view counting (public)
+  - name: Profile
+    description: The signed-in user's own settings - nickname, e-mail, password and avatar
+  - name: Notifications
+    description: The signed-in user's own notifications
+  - name: Library
+    description: The reader's saved comics and bought episodes
   - name: Finance
     description: Coin packages, top-up, episode purchase and the history of operations
   - name: Author
@@ -168,6 +174,300 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '500': { $ref: '#/components/responses/InternalError' }
 
+  /api/auth/password:
+    post:
+      tags: [Profile]
+      summary: Change the password
+      description: >
+        Ends every other session of the user: their refresh tokens are removed, the one of this request (cookie) stays.
+        Without the cookie all sessions are ended. An access token that was already issued stays valid until it expires
+        (at most 15 minutes). A wrong current password counts towards the same lock as a failed login: the 5th failure
+        locks for 15 minutes. Limit: 20 requests per 15 minutes per user, shared with PATCH /api/profile.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordChangeRequest' }
+      responses:
+        '204':
+          description: Changed
+        '400':
+          description: VALIDATION_ERROR, or INVALID_CURRENT_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429':
+          description: ATTEMPTS_LOCKED (too many wrong current passwords) or RATE_LIMITED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/profile:
+    patch:
+      tags: [Profile]
+      summary: Change the nickname and the e-mail
+      description: >
+        For every role. A missing property stays as it is. currentPassword is needed only when the e-mail really
+        changes; it is checked before the new address is compared with other accounts. Nickname and e-mail are unique
+        ignoring letter case. Limit: 20 requests per 15 minutes per user, shared with the password change. Paths under
+        /api/profile send Cache-Control: no-store.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfileUpdateRequest' }
+      responses:
+        '200':
+          description: The user as stored now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400':
+          description: VALIDATION_ERROR, or INVALID_CURRENT_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: NICKNAME_TAKEN or EMAIL_TAKEN
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429':
+          description: ATTEMPTS_LOCKED (too many wrong current passwords) or RATE_LIMITED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/profile/avatar:
+    put:
+      tags: [Profile]
+      summary: Upload or replace the avatar
+      description: >
+        multipart/form-data with one file, avatar: JPG, PNG or WebP, at most 2 MB and 2400 px wide. The type is read
+        from the first bytes of the file. The replaced object is removed from the storage when nothing else uses it.
+        Limit: 60 requests per minute per user.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [avatar]
+              properties:
+                avatar: { type: string, format: binary }
+      responses:
+        '200':
+          description: The user with the new avatarUrl
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413':
+          description: PAYLOAD_TOO_LARGE - the file is over 2 MB
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415': { $ref: '#/components/responses/UnsupportedFile' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [Profile]
+      summary: Remove the avatar
+      description: Succeeds also when there is none.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The user without an avatar
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/notifications:
+    get:
+      tags: [Notifications]
+      summary: The user's own notifications, newest first, 20 per page
+      description: >
+        For every role. Notifications are written for the result of a payment, a moderation verdict (to the author) and
+        a newly published episode of a comic in the reader's library. When SMTP_HOST is set, each one is also sent as a
+        plain-text e-mail by a background job. Paths under /api/notifications send Cache-Control: no-store.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 10000, default: 1 }
+      responses:
+        '200':
+          description: One page and the number of unread ones
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationList' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/notifications/unread-count:
+    get:
+      tags: [Notifications]
+      summary: The number of unread notifications
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The counter
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnreadCount' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/notifications/read-all:
+    post:
+      tags: [Notifications]
+      summary: Mark all of the user's notifications as read
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The counter after the change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnreadCount' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/notifications/{notificationId}/read:
+    post:
+      tags: [Notifications]
+      summary: Mark one notification as read
+      description: Safe to repeat. Another user's notification is answered like a missing one.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: notificationId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: The counter after the change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnreadCount' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/library:
+    get:
+      tags: [Library]
+      summary: The reader's saved comics, the latest added first, 10 per page
+      description: >
+        For readers, authors included; a moderator gets 403. A comic that was hidden after it was saved is left out of
+        the list and of the total. Paths under /api/library send Cache-Control: no-store.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 10000, default: 1 }
+      responses:
+        '200':
+          description: One page of comics
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ComicList' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ReaderOnly' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/library/purchases:
+    get:
+      tags: [Library]
+      summary: The episodes the reader bought, the latest purchase first, 10 per page
+      description: Episodes that were hidden since, or whose comic was, stay listed and readable.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 10000, default: 1 }
+      responses:
+        '200':
+          description: One page of purchases
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PurchaseList' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ReaderOnly' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/library/{comicId}:
+    put:
+      tags: [Library]
+      summary: Add a comic to the library
+      description: >
+        Only a published comic that is not hidden. Safe to repeat; the time of the first addition is kept. Limit: 60
+        requests per minute per user.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: '#/components/parameters/ComicId' }
+      responses:
+        '200':
+          description: inLibrary is true
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibraryStateResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ReaderOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [Library]
+      summary: Remove a comic from the library
+      description: >
+        Safe to repeat. A saved comic can be removed also after it was hidden. 404 only when the comic is not public and
+        the reader has nothing saved for it. A rating of the reader stays.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: '#/components/parameters/ComicId' }
+      responses:
+        '200':
+          description: inLibrary is false
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibraryStateResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ReaderOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/UserRateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /api/genres:
     get:
       tags: [Catalog]
@@ -228,6 +528,7 @@ paths:
         A draft, a hidden or an unknown comic answers 404. A hidden comic is shown to a user who bought one of its
         episodes (then only the purchased episodes are listed). The Authorization header is optional: without it the
         viewer is a guest; an invalid or expired token is a 401, so that the client can refresh its session.
+        Sends Cache-Control: private, no-cache, because libraryState belongs to the viewer.
       security:
         - bearerAuth: []
         - {}
@@ -1129,8 +1430,9 @@ paths:
       tags: [Moderation]
       summary: Approve, return or reject a submission
       description: >
-        One transaction: the status, an append-only audit row and an in-app notification to the author (no e-mail
-        yet). `comment` is required for return and reject. Approve gives `published`, or `approved` when the
+        One transaction: the status, an append-only audit row and a notification to the author, which a background
+        job also sends by e-mail. When approval publishes the episode at once, readers who keep the comic in their
+        library are notified in the same transaction; for a scheduled episode that happens when it is published. `comment` is required for return and reject. Approve gives `published`, or `approved` when the
         publication date is still ahead, and publishes the project if it was a draft. The comic row and then the
         episode row are locked, so of two simultaneous verdicts one gets 409 NOT_ON_MODERATION.
       security:
@@ -1225,7 +1527,7 @@ components:
         password: { type: string, format: password, minLength: 1, maxLength: 1000 }
     User:
       type: object
-      required: [id, nickname, email, role, avatarUrl, balance, isAuthor]
+      required: [id, nickname, email, role, avatarUrl, balance, isAuthor, memberSince]
       properties:
         id: { type: integer }
         nickname: { type: string, minLength: 3, maxLength: 30 }
@@ -1234,6 +1536,7 @@ components:
         avatarUrl: { type: string, nullable: true }
         balance: { type: integer, minimum: 0, description: Coins }
         isAuthor: { type: boolean, description: The user has an author profile }
+        memberSince: { type: string, format: date-time, description: Time of the registration }
     AuthResponse:
       type: object
       required: [accessToken, user]
@@ -1278,6 +1581,9 @@ components:
                 - INVALID_FILE
                 - PAGE_LIMIT
                 - NOT_ON_MODERATION
+                - NICKNAME_TAKEN
+                - INVALID_CURRENT_PASSWORD
+                - ATTEMPTS_LOCKED
                 - INTERNAL_ERROR
             message: { type: string, description: Ukrainian text for the user }
             fields:
@@ -1328,7 +1634,7 @@ components:
               items: { $ref: '#/components/schemas/ComicListItem' }
     ComicDetail:
       type: object
-      required: [id, title, synopsis, coverUrl, genres, credits, averageRating, ratingsCount, viewsCount, episodesCount, author]
+      required: [id, title, synopsis, coverUrl, genres, credits, averageRating, ratingsCount, viewsCount, episodesCount, author, libraryState]
       properties:
         id: { type: integer }
         title: { type: string }
@@ -1349,6 +1655,12 @@ components:
         ratingsCount: { type: integer }
         viewsCount: { type: integer, description: Sum of the views of the public episodes }
         episodesCount: { type: integer, description: Episodes this viewer sees in the list }
+        libraryState:
+          type: string
+          enum: [added, not_added, unavailable]
+          description: >
+            added - the signed-in reader keeps the comic, also when it was hidden since; unavailable - a hidden
+            comic that is not in the reader's library; not_added - everything else, guests and moderators included
         author:
           type: object
           required: [nickname, avatarUrl, bio, socialLinks]
@@ -1819,9 +2131,79 @@ components:
           type: array
           items: { type: string }
 
+    ProfileUpdateRequest:
+      type: object
+      properties:
+        nickname:
+          type: string
+          minLength: 3
+          maxLength: 30
+          description: Ukrainian and Latin letters, digits, ".", "_" and "-"
+        email: { type: string, format: email, maxLength: 255 }
+        currentPassword: { type: string, format: password, maxLength: 1000, description: Needed to change the e-mail }
+    PasswordChangeRequest:
+      type: object
+      required: [currentPassword, newPassword, newPasswordConfirm]
+      properties:
+        currentPassword: { type: string, format: password, minLength: 1, maxLength: 1000 }
+        newPassword:
+          type: string
+          format: password
+          minLength: 8
+          description: At least one letter and one digit; at most 72 bytes in UTF-8
+        newPasswordConfirm: { type: string, format: password, description: Must equal newPassword }
+    Notification:
+      type: object
+      required: [id, type, message, isRead, createdAt]
+      properties:
+        id: { type: integer }
+        type: { type: string, enum: [moderation, new_episode, payment] }
+        message: { type: string, description: Plain Ukrainian text; may have several lines }
+        isRead: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    NotificationList:
+      allOf:
+        - { $ref: '#/components/schemas/PageInfo' }
+        - type: object
+          required: [items, unreadCount]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Notification' }
+            unreadCount: { type: integer, description: Over all pages }
+    UnreadCount:
+      type: object
+      required: [unreadCount]
+      properties:
+        unreadCount: { type: integer, minimum: 0 }
+    LibraryStateResponse:
+      type: object
+      required: [inLibrary]
+      properties:
+        inLibrary: { type: boolean }
+    PurchasedEpisode:
+      type: object
+      required: [comicId, comicTitle, number, title, previewUrl, purchasedAt]
+      properties:
+        comicId: { type: integer }
+        comicTitle: { type: string }
+        number: { type: integer }
+        title: { type: string }
+        previewUrl: { type: string, nullable: true, description: Signed link }
+        purchasedAt: { type: string, format: date-time }
+    PurchaseList:
+      allOf:
+        - { $ref: '#/components/schemas/PageInfo' }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/PurchasedEpisode' }
+
   responses:
     ReaderOnly:
-      description: FORBIDDEN - only readers (and authors); a moderator has no balance and no operations
+      description: FORBIDDEN - only readers (and authors); a moderator has no balance, no operations and no library
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
