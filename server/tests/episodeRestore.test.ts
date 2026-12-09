@@ -1,4 +1,4 @@
-// Deleting and restoring an episode in the author cabinet: what is hidden, what comes back, what never does.
+// Deleting and restoring in the author cabinet: what is hidden, what comes back, what never does, and what a project or an episode on moderation refuses.
 import type { Express } from 'express'
 import request from 'supertest'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
@@ -89,6 +89,51 @@ describe('deleting an episode that is on moderation', () => {
     const res = await author.delete(`/api/author/episodes/${episodeId}`)
 
     expect(res.body).toEqual({ result: 'hidden' })
+  })
+})
+
+describe('deleting a project with an episode on moderation', () => {
+  const queueIds = async () =>
+    (await moderator.get('/api/moderation/queue')).body.items.map((item: { episodeId: number }) => item.episodeId)
+
+  it('is refused with a 409 COMIC_LOCKED and changes nothing; the verdict still goes through', async () => {
+    const { comicId, episodeId } = await submitted()
+
+    const res = await author.delete(`/api/author/comics/${comicId}`)
+
+    expect(res.status).toBe(409)
+    expect(res.body.error.code).toBe('COMIC_LOCKED')
+    expect(res.body.error.message).toContain('на модерації')
+    const rows = await pool.query<{ hidden: boolean }>('SELECT is_hidden AS hidden FROM comic WHERE id = $1', [comicId])
+    expect(rows.rows).toEqual([{ hidden: false }])
+    expect(await queueIds()).toEqual([episodeId])
+    expect((await rule(episodeId, { verdict: 'approve' })).status).toBe(200)
+  })
+
+  it('is refused also when the project has history from an earlier verdict', async () => {
+    const { comicId, episodeId } = await submitted()
+    const earlier = await fx.createEpisode({ comicId, number: 2, status: 'returned', pages: 1 })
+    await pool.query(
+      `INSERT INTO moderation_audit (comic_id, episode_id, moderator_id, action, comment) VALUES ($1, $2, $3, 'returned', 'Ще раз')`,
+      [comicId, earlier, await fx.moderatorId()],
+    )
+
+    expect((await author.delete(`/api/author/comics/${comicId}`)).status).toBe(409)
+    expect(await queueIds()).toEqual([episodeId])
+  })
+
+  it('is possible again once the moderator has ruled (the project is then hidden, it has a verdict)', async () => {
+    const { comicId, episodeId } = await submitted()
+    await rule(episodeId, { verdict: 'return', comment: 'Додайте сторінки' })
+
+    expect((await author.delete(`/api/author/comics/${comicId}`)).body).toEqual({ result: 'hidden' })
+  })
+
+  it('still removes a draft project whose episodes are only drafts', async () => {
+    const comicId = await fx.createComic({ ownerId: authorId, status: 'draft' })
+    await fx.createEpisode({ comicId, number: 1, status: 'draft', pages: 1 })
+
+    expect((await author.delete(`/api/author/comics/${comicId}`)).body).toEqual({ result: 'deleted' })
   })
 })
 

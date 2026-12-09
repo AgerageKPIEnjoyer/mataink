@@ -94,12 +94,9 @@ export const paymentGatewayError = () =>
 
 export const authorRequiredError = () => new AppError(403, 'AUTHOR_REQUIRED', 'Спершу активуйте авторський профіль')
 
-export const comicLockedError = () =>
-  new AppError(
-    409,
-    'COMIC_LOCKED',
-    'Проєкт можна редагувати лише доти, доки він є чернеткою й жоден його епізод не на модерації',
-  )
+export const comicLockedError = (
+  message = 'Проєкт можна редагувати лише доти, доки він є чернеткою й жоден його епізод не на модерації',
+) => new AppError(409, 'COMIC_LOCKED', message)
 
 export const episodeLockedError = (message: string) => new AppError(409, 'EPISODE_LOCKED', message)
 

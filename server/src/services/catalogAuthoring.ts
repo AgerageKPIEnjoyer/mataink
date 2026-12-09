@@ -260,6 +260,10 @@ export function createCatalogAuthoring({ comics, storage, runInTransaction, logg
         if (!(await comics.lockOwnComic(ownerId, comicId, tx))) {
           throw notFoundError()
         }
+        // Under the lock of the comic, like a submission and a verdict: the answer cannot change meanwhile.
+        if (await comics.hasEpisodeOnModeration(comicId, tx)) {
+          throw comicLockedError(AUTHOR_MESSAGES.deleteComicOnModeration)
+        }
         if (await comics.comicHasHistory(comicId, tx)) {
           await comics.hideComic(comicId, tx)
           return { result: 'hidden' as const, keys: [] }

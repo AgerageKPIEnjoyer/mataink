@@ -9,6 +9,10 @@ export const episodeTitle = (episode: Pick<AuthorEpisodeItem, 'number' | 'title'
 export const episodeDeleteBlock = (episode: Pick<AuthorEpisodeItem, 'status'>): string | null =>
   episode.status === 'on_moderation' ? AUTHOR_MESSAGES.deleteOnModeration : null
 
+/** Why a whole project cannot be deleted right now (one of its episodes is on moderation), or null. */
+export const comicDeleteBlock = (comic: { episodes: Pick<AuthorEpisodeItem, 'status'>[] }): string | null =>
+  comic.episodes.some((episode) => episode.status === 'on_moderation') ? AUTHOR_MESSAGES.deleteComicOnModeration : null
+
 /** The line of a hidden episode: its stored number, so a gap (1, 3, 4) stays visible. */
 export const hiddenEpisodeTitle = (episode: Pick<AuthorHiddenEpisodeItem, 'number' | 'title'>): string =>
   `Епізод ${episode.number}: ${episode.title}`

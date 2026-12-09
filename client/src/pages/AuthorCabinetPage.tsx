@@ -14,6 +14,7 @@ import { CABINET_TABS, cabinetTabPath, parseTab } from '../features/author/cabin
 import { useAuthorComics } from '../features/author/hooks.ts'
 import { editComicPath, editEpisodePath, newComicPath, newEpisodePath } from '../features/author/paths.ts'
 import {
+  comicDeleteBlock,
   episodeAfterDelete,
   episodeDeleteBlock,
   episodeTitle,
@@ -44,6 +45,7 @@ function ComicRow({
   onToggle: () => void
   onDelete: () => void
 }) {
+  const deleteBlock = comicDeleteBlock(comic)
   return (
     <tr className={styles.comicRow}>
       <td>
@@ -71,9 +73,13 @@ function ComicRow({
           <Link className={styles.action} to={newEpisodePath(comic.id)}>
             Додати епізод
           </Link>
-          <button type="button" className={`${styles.action} ${styles.danger}`} onClick={onDelete}>
-            Видалити
-          </button>
+          {deleteBlock ? (
+            <DisabledAction title={deleteBlock}>Видалити</DisabledAction>
+          ) : (
+            <button type="button" className={`${styles.action} ${styles.danger}`} onClick={onDelete}>
+              Видалити
+            </button>
+          )}
         </div>
       </td>
     </tr>

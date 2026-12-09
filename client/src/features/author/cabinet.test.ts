@@ -1,7 +1,7 @@
 import { AUTHOR_MESSAGES, canRestoreEpisode } from '@mataink/shared'
 import type { EpisodeStatus } from '@mataink/shared'
 import { describe, expect, it } from 'vitest'
-import { episodeDeleteBlock, hiddenEpisodeTitle, restoreBlock } from './cabinet.ts'
+import { comicDeleteBlock, episodeDeleteBlock, hiddenEpisodeTitle, restoreBlock } from './cabinet.ts'
 
 describe('delete of an episode in the cabinet', () => {
   it('is blocked only while the episode is on moderation, with the server’s words', () => {
@@ -10,6 +10,15 @@ describe('delete of an episode in the cabinet', () => {
     for (const status of others) {
       expect(episodeDeleteBlock({ status })).toBeNull()
     }
+  })
+})
+
+describe('delete of a project in the cabinet', () => {
+  it('is blocked while any of its episodes is on moderation, with the server’s words', () => {
+    const episodes = (...statuses: EpisodeStatus[]) => ({ episodes: statuses.map((status) => ({ status })) })
+    expect(comicDeleteBlock(episodes('draft', 'on_moderation'))).toBe(AUTHOR_MESSAGES.deleteComicOnModeration)
+    expect(comicDeleteBlock(episodes('draft', 'returned', 'rejected', 'published', 'approved'))).toBeNull()
+    expect(comicDeleteBlock(episodes())).toBeNull()
   })
 })
 
