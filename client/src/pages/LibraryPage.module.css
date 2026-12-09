@@ -30,15 +30,6 @@
   border-color: var(--color-primary);
 }
 
-.later {
-  color: var(--color-placeholder);
-}
-
-.laterNote {
-  font-size: 10px;
-  font-weight: 400;
-}
-
 .list {
   display: flex;
   flex-direction: column;

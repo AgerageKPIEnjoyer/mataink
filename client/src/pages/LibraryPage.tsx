@@ -13,6 +13,7 @@ import { LIBRARY_HOME, LIBRARY_PURCHASES } from '../features/library/paths.ts'
 import page from './Page.module.css'
 import styles from './LibraryPage.module.css'
 
+// The reading history tab of screen 4.13 is deliberately not shown: it has nothing behind it (ТЗ 4.1.2-08 is deferred).
 const TABS: { tab: LibraryTab; label: string; to: string }[] = [
   { tab: 'saved', label: 'Збережені твори', to: LIBRARY_HOME },
   { tab: 'purchases', label: 'Придбані епізоди', to: LIBRARY_PURCHASES },
@@ -115,11 +116,6 @@ export function LibraryPage() {
             {label}
           </Link>
         ))}
-        {/* The reading history is not built. */}
-        <span className={`${styles.tab} ${styles.later}`} aria-disabled="true">
-          Історія читання
-          <span className={styles.laterNote}>Буде доступно пізніше</span>
-        </span>
       </nav>
 
       {current === 'saved' ? <SavedComics page={pageNumber} /> : <Purchases page={pageNumber} />}

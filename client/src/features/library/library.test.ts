@@ -21,7 +21,7 @@ describe('the tab of the address', () => {
   it('is the purchases only when it says so', () => {
     expect(libraryTab(new URLSearchParams('tab=purchases&page=2'))).toBe('purchases')
     expect(libraryTab(new URLSearchParams(''))).toBe('saved')
-    expect(libraryTab(new URLSearchParams('tab=history'))).toBe('saved')
+    expect(libraryTab(new URLSearchParams('tab=unknown'))).toBe('saved')
   })
 })
 
