@@ -261,6 +261,12 @@ export function createTransactionService(deps: TransactionServiceDependencies) {
         }
         const newBalance = await finance.debitBalance(userId, price, tx)
         const transactionId = await finance.insertPurchase(userId, episode.episodeId, price, tx)
+        // The buyer's own row only (already locked): it never waits for anybody, so creditAuthor stays the last statement.
+        await notifications.purchaseCompleted(
+          userId,
+          { comicTitle: episode.comicTitle, episodeNumber: episode.number, episodeTitle: episode.title, price },
+          tx,
+        )
         await finance.creditAuthor(episode.ownerId, price, tx)
         return { kind: 'purchased' as const, balance: newBalance, transactionId, price }
       })

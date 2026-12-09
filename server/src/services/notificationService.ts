@@ -14,6 +14,18 @@ export const paymentSucceededMessage = (coins: number): string => `Баланс 
 export const paymentFailedMessage = (coins: number): string =>
   `Не вдалося поповнити баланс на ${coinsPhrase(coins)}: оплату відхилено`
 
+export interface PurchaseNotice {
+  comicTitle: string
+  episodeNumber: number
+  episodeTitle: string
+  price: number
+}
+
+/** After a minus sign the number stands in the nominative: «−1 монета», «−2 монети», «−10 монет». */
+export const purchaseMessage = (notice: PurchaseNotice): string =>
+  `Придбано епізод ${notice.episodeNumber} «${notice.episodeTitle}» коміксу «${notice.comicTitle}»: ` +
+  `−${notice.price} ${pluralize(notice.price, 'монета', 'монети', 'монет')}`
+
 export interface VerdictNotice {
   verdict: ModerationVerdict
   comicTitle: string
@@ -99,6 +111,15 @@ export function createNotificationService({ users }: { users: UserRepository }) 
 
     paymentSucceeded(userId: number, coins: number, tx: Queryable): Promise<void> {
       return users.insertNotification(userId, 'payment', paymentSucceededMessage(coins), tx)
+    },
+
+    /**
+     * Tells the buyer that an episode was bought. In the application only: the reader has just seen the result, so an
+     * e-mail for every purchase would be noise (ТЗ 4.1.5 names the result of a payment, not of a purchase). It is
+     * stamped as e-mailed at once, so the e-mail job leaves it alone. Call it inside the purchase transaction.
+     */
+    purchaseCompleted(userId: number, notice: PurchaseNotice, tx: Queryable): Promise<void> {
+      return users.insertNotification(userId, 'payment', purchaseMessage(notice), tx, { alreadyEmailed: true })
     },
 
     paymentFailed(userId: number, coins: number, tx: Queryable): Promise<void> {

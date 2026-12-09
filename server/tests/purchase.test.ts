@@ -73,7 +73,9 @@ describe('a purchase', () => {
     ])
     expect(await fx.accessOf(buyerId, episodeId)).toMatchObject({ purchased: true, pricePaid: 10 })
     expect(await fx.earnedBy(authorId)).toBe(10)
-    expect(await fx.notificationsOf(buyerId)).toEqual([])
+    // Only the buyer is told, in the app (see purchaseNotification.test.ts); the author gets nothing.
+    expect(await fx.notificationsOf(buyerId)).toHaveLength(1)
+    expect(await fx.notificationsOf(authorId)).toEqual([])
   })
 
   it('opens the pages in the reader and marks the episode as purchased', async () => {

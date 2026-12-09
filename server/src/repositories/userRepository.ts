@@ -290,8 +290,21 @@ export function createUserRepository(db: Queryable) {
       return result.rows[0] ?? null
     },
 
-    async insertNotification(userId: number, type: NotificationType, message: string, tx: Queryable = db): Promise<void> {
-      await tx.query('INSERT INTO notification (user_id, type, message) VALUES ($1, $2, $3)', [userId, type, message])
+    /**
+     * `alreadyEmailed` stamps `emailed_at` at once, so the e-mail job never picks the notification up: it is for the
+     * ones that are shown in the application only.
+     */
+    async insertNotification(
+      userId: number,
+      type: NotificationType,
+      message: string,
+      tx: Queryable = db,
+      options: { alreadyEmailed?: boolean } = {},
+    ): Promise<void> {
+      await tx.query(
+        'INSERT INTO notification (user_id, type, message, emailed_at) VALUES ($1, $2, $3, CASE WHEN $4::boolean THEN now() END)',
+        [userId, type, message, options.alreadyEmailed === true],
+      )
     },
 
     /**
