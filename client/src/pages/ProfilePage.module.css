@@ -6,29 +6,13 @@
 }
 
 .card {
-  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
   gap: 40px;
-  padding: 24px 64px 32px 24px;
+  padding: 24px 24px 32px;
   background: var(--color-surface);
   border: 1px solid var(--color-border-strong);
   border-radius: 12px;
-}
-
-.gear {
-  position: absolute;
-  top: 28px;
-  right: 14px;
-  display: flex;
-  padding: 9px;
-  color: var(--color-ink);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius);
-}
-
-.gear:hover {
-  background: var(--color-page);
 }
 
 .identity {
@@ -238,11 +222,6 @@ a.row:hover {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
     padding: 20px 16px;
-  }
-
-  .gear {
-    top: 16px;
-    right: 16px;
   }
 
   .identity {

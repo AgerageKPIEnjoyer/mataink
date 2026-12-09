@@ -12,7 +12,6 @@ import {
   GridIcon,
   LogoutIcon,
   ReceiptIcon,
-  SettingsIcon,
 } from '../components/icons.tsx'
 import { useAuth } from '../features/auth/useAuth.ts'
 import { AUTHOR_HOME } from '../features/author/paths.ts'
@@ -56,10 +55,6 @@ function Profile({ user }: { user: UserDto }) {
   return (
     <main className={styles.page}>
       <div className={styles.card}>
-        <Link to={PROFILE_SETTINGS} className={styles.gear} aria-label="Налаштування профілю" title="Налаштування">
-          <SettingsIcon />
-        </Link>
-
         <section className={styles.identity} aria-labelledby="profile-name">
           <Avatar url={user.avatarUrl} nickname={user.nickname} className={styles.avatar} />
           <div className={styles.nameRow}>
