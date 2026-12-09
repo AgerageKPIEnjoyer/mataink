@@ -14,17 +14,22 @@
   gap: 14px;
 }
 
-.cover,
-.noCover {
+/* The whole cover is shown in its own proportions (never cropped); a very tall one is capped and fits inside. */
+.cover {
   display: block;
   width: 100%;
-  aspect-ratio: 2 / 3;
-  object-fit: cover;
+  height: auto;
+  max-height: 520px;
+  object-fit: contain;
   background: var(--color-tag-bg);
   border-radius: 10px;
 }
 
 .noCover {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  background: var(--color-tag-bg);
+  border-radius: 10px;
   display: grid;
   place-items: center;
   font-family: var(--font-logo);
