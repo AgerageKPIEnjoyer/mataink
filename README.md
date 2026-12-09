@@ -533,16 +533,18 @@ docker compose exec db psql -U mataink -d mataink -c "ALTER TABLE episode DROP C
 
 | Категорія | Події |
 |---|---|
-| Стан з'єднання з PostgreSQL | `db_connected`, `db_connection_failed`, `db_connection_error`, `db_warm_up_failed` |
+| Стан з'єднання з PostgreSQL | `db_connected`, `db_connection_failed`, `db_connection_error`, `db_connection_restored`, `db_warm_up_failed` |
 | Критичні помилки API | `unhandled_error` (відповідь 500), `job_failed`, `payment_delivery_failed`, `storage_cleanup_failed`, `email_abandoned` |
 | Автентифікація | `register_success`, `register_email_taken`, `register_nickname_unavailable`, `login_success`, `login_failure`, `login_locked`, `login_rejected_locked`, `refresh_token_reuse`, `logout`, `password_changed`, `password_check_failure`, `password_check_rejected_locked`, `rate_limited` |
 | Валідація графічних файлів | `upload_accepted`, `upload_rejected` (поля `userId`, `kind`: `cover`, `preview`, `page`, `archive`, `avatar`; `code`, `status`) |
 
-- **Чого немає:** запису про відновлення з'єднання з базою (під час зупинки бази пишуться `db_connection_error`,
-  `unhandled_error`, `job_failed`; після її запуску API працює, але нового запису немає); запису про відмову за розміром
-  файлу (413 від читання запиту; `upload_rejected` пишеться лише за відмови під час перевірки вмісту, наприклад
-  `UNSUPPORTED_FILE`, 415); помилок 400/401/403/404/409 (це очікувані відповіді). Через це вимога 4.5.2-02 у
-  `docs/implementation-status.md` має статус «Частково».
+- **`db_connection_restored`** пишеться один раз після `db_connection_error` чи `db_connection_failed`, коли пул відкрив
+  нове працююче з'єднання; поки база здорова, не пишеться.
+- **`upload_rejected`** пишеться для кожної відмови файлу на п'яти кінцевих точках завантаження (обкладинка, превʼю,
+  сторінки, архів, аватар) на будь-якому етапі: завеликий файл (`PAYLOAD_TOO_LARGE`, 413), інші відмови форми (400, 415) та
+  перевірка вмісту (наприклад, `UNSUPPORTED_FILE`, 415), по одному запису. Без користувача (401), за правами чи станом
+  (403, 404, 409) і за помилки полів проєкту не пишеться. Імена файлів, вміст, адреси й токени не пишуться.
+- **Чого немає:** помилок 400/401/403/404/409 решти запитів (це очікувані відповіді).
 - **Ротації немає:** файл лише росте.
 - **Що пишеться:** `userId` та IP-адреса — так; e-mail, паролі, токени, cookie й дані карток — ні (для невідомого e-mail під
   час входу `login_failure` має лише `ip`).
