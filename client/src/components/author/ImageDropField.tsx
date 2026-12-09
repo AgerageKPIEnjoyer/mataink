@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { DragEvent } from 'react'
 import { IMAGE_EXTENSIONS } from '@mataink/shared'
+import { planSingleDrop } from '../../features/author/fileDrop.ts'
+import { useFileDrop } from '../../features/author/useFileDrop.ts'
 import ui from './AuthorUi.module.css'
 import styles from './ImageDropField.module.css'
 
@@ -13,15 +14,25 @@ interface ImageDropFieldProps {
   title: string
   hint: string
   buttonLabel: string
+  /** A picture from the picker or from a drop; the owner checks type and size. */
   onFile: (file: File) => void
+  /** A drop that has no single file in it (a text, a link, several files). */
+  onProblem: (message: string) => void
 }
 
 /** A square for dropping one picture, with a button as the keyboard way. Shows the chosen or the stored picture. */
-export function ImageDropField({ currentUrl, file, disabled = false, error, title, hint, buttonLabel, onFile }: ImageDropFieldProps) {
+export function ImageDropField({ currentUrl, file, disabled = false, error, title, hint, buttonLabel, onFile, onProblem }: ImageDropFieldProps) {
   const input = useRef<HTMLInputElement>(null)
   const errorId = useId()
-  const [dragging, setDragging] = useState(false)
   const [preview, setPreview] = useState<string | null>(null)
+  const zone = useFileDrop({
+    disabled,
+    onFiles(files) {
+      const plan = planSingleDrop(files)
+      if ('error' in plan) onProblem(plan.error)
+      else onFile(plan.file)
+    },
+  })
 
   // A temporary address of the chosen file; released when the file changes or the field goes away.
   useEffect(() => {
@@ -37,26 +48,14 @@ export function ImageDropField({ currentUrl, file, disabled = false, error, titl
 
   const shown = file ? preview : currentUrl
 
-  function drop(event: DragEvent) {
-    event.preventDefault()
-    setDragging(false)
-    const dropped = event.dataTransfer.files[0]
-    if (!disabled && dropped) onFile(dropped)
-  }
-
   return (
     <div>
       <div
-        className={`${styles.zone} ${styles.cover} ${dragging ? styles.zoneActive : ''}`}
-        onDragOver={(event) => {
-          event.preventDefault()
-          if (!disabled) setDragging(true)
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={drop}
+        className={`${styles.zone} ${styles.cover} ${zone.active ? styles.zoneActive : ''} ${disabled ? styles.zoneOff : ''}`}
+        {...zone.props}
       >
         {shown ? (
-          <img className={styles.image} src={shown} alt="Обкладинка" />
+          <img className={styles.image} src={shown} alt="Обкладинка" draggable={false} />
         ) : (
           <>
             <span className={styles.icon} aria-hidden="true">

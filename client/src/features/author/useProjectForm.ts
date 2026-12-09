@@ -55,6 +55,10 @@ export function useProjectForm(comicId: number | null, initial: ProjectValues) {
         setSaved(false)
       }
     },
+    /** A drop that is not one picture (a text, a link, several files): shown like any other problem with the cover. */
+    reportCoverProblem(message: string) {
+      setErrors((current) => ({ ...current, cover: message }))
+    },
     /** Validates and sends. Returns the id of the project, or null when something must be fixed first. */
     async save(): Promise<number | null> {
       const { errors: found, fields } = validateProject(values)

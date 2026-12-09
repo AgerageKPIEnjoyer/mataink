@@ -20,6 +20,10 @@
   border-color: var(--color-link);
 }
 
+.zoneOff {
+  opacity: 0.6;
+}
+
 .cover {
   aspect-ratio: 2 / 3;
   width: 100%;

@@ -3,6 +3,7 @@ import { getAuthorComic, getAuthorComics, getAuthorEpisode } from '../../api/aut
 import { useSessionKey } from '../auth/useSessionKey.ts'
 import { useResource } from '../useResource.ts'
 import type { Resource } from '../useResource.ts'
+import { DROP_MESSAGES } from './fileDrop.ts'
 import { runUpload } from './runUpload.ts'
 import { emptyQueue, hasPendingArchive, isBusy, nextToStart, planAdd, queueReducer } from './uploadQueue.ts'
 import type { RejectedFile } from './uploadQueue.ts'
@@ -43,6 +44,11 @@ export function useUploadQueue(episodeId: number | null, onSettled: () => void) 
   const pendingArchive = hasPendingArchive(state)
   const addFiles = useCallback(
     (list: File[]) => {
+      // A drop that carried no file (a text, a link from another page).
+      if (list.length === 0) {
+        setRejected([{ name: '', reason: DROP_MESSAGES.notAFile }])
+        return
+      }
       const plan = planAdd(list, { hasPendingArchive: pendingArchive })
       setRejected(plan.rejected)
       if (plan.accepted.length === 0) return

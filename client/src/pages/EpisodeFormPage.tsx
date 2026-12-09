@@ -14,8 +14,11 @@ import { ErrorMessage } from '../components/ErrorMessage.tsx'
 import { ArrowLeftIcon } from '../components/icons.tsx'
 import { messageOf, useAuthorComic, useAuthorEpisode, useKeptResource, useUploadQueue } from '../features/author/hooks.ts'
 import { AUTHOR_HOME, editEpisodePath } from '../features/author/paths.ts'
+import { publishAtMaxLocal } from '../features/author/episodeForm.ts'
+import { planSingleDrop } from '../features/author/fileDrop.ts'
 import { validateCover } from '../features/author/projectForm.ts'
 import { useEpisodeForm } from '../features/author/useEpisodeForm.ts'
+import { useFileDrop, useStrayDropGuard } from '../features/author/useFileDrop.ts'
 import { formatDate } from '../features/catalog/format.ts'
 import styles from './EpisodeFormPage.module.css'
 
@@ -42,6 +45,8 @@ function EpisodeForm({ comicId, comicTitle, episode, reload }: EpisodeFormProps)
   const busy = form.busy !== null
   const issues = episode?.submitIssues ?? []
   const pageCount = episode?.pages.length ?? 0
+  // The furthest date the picker offers; fixed when the form opens.
+  const [publishAtMax] = useState(() => publishAtMaxLocal())
 
   async function saveDraft() {
     const id = await form.saveDraft()
@@ -54,6 +59,24 @@ function EpisodeForm({ comicId, comicTitle, episode, reload }: EpisodeFormProps)
     if (await form.submit()) navigate(AUTHOR_HOME)
     else reload()
   }
+
+  // Why the media cannot be changed now, shown in place of the usual hint of the drop zone.
+  const uploadDisabledReason = !episode
+    ? 'Спочатку збережіть чернетку, і тоді можна буде завантажувати файли.'
+    : mode === 'price_only'
+      ? AUTHOR_MESSAGES.publishedEditLater
+      : mode === 'read_only'
+        ? AUTHOR_MESSAGES.episodeReadOnly
+        : undefined
+  useStrayDropGuard()
+  const previewDrop = useFileDrop({
+    disabled: !episode || !fullyEditable || previewBusy,
+    onFiles(files) {
+      const plan = planSingleDrop(files)
+      if ('error' in plan) setMediaError(plan.error)
+      else void choosePreview(plan.file)
+    },
+  })
 
   async function choosePreview(file: File) {
     const problem = validateCover(file)
@@ -163,7 +186,7 @@ function EpisodeForm({ comicId, comicTitle, episode, reload }: EpisodeFormProps)
 
             <div className={ui.field}>
               <span className={ui.label}>Прев’ю</span>
-              <div className={media.previewRow}>
+              <div className={`${media.previewRow} ${previewDrop.active ? media.previewRowActive : ''}`} {...previewDrop.props}>
                 {episode?.previewUrl && <img className={media.previewImage} src={episode.previewUrl} alt="Прев’ю епізоду" />}
                 <input
                   ref={previewInput}
@@ -184,7 +207,7 @@ function EpisodeForm({ comicId, comicTitle, episode, reload }: EpisodeFormProps)
                 >
                   {previewBusy ? 'Завантаження…' : episode?.previewUrl ? 'Замінити прев’ю' : 'Завантажити прев’ю'}
                 </button>
-                <span className={ui.hint}>Прев’ю: JPG, PNG або WebP, до 5 МБ</span>
+                <span className={ui.hint}>Прев’ю: JPG, PNG або WebP, до 5 МБ. Файл можна перетягнути сюди</span>
               </div>
               {!episode && <p className={ui.hint}>Файли можна завантажувати після збереження чернетки.</p>}
             </div>
@@ -196,7 +219,7 @@ function EpisodeForm({ comicId, comicTitle, episode, reload }: EpisodeFormProps)
             </h2>
             <UploadDropZone
               disabled={!episode || !fullyEditable}
-              disabledReason={!episode ? 'Спочатку збережіть чернетку, і тоді можна буде завантажувати файли.' : undefined}
+              disabledReason={uploadDisabledReason}
               onFiles={chosenFiles}
             />
             <UploadQueueList
@@ -281,6 +304,7 @@ function EpisodeForm({ comicId, comicTitle, episode, reload }: EpisodeFormProps)
                   type="datetime-local"
                   className={`${ui.input} ${form.errors.publishAt ? ui.invalid : ''}`}
                   value={form.values.publishAt}
+                  max={publishAtMax}
                   disabled={!fullyEditable || busy}
                   aria-invalid={form.errors.publishAt ? true : undefined}
                   aria-describedby={form.errors.publishAt ? 'episode-publish-error' : undefined}
@@ -289,6 +313,11 @@ function EpisodeForm({ comicId, comicTitle, episode, reload }: EpisodeFormProps)
                 {form.errors.publishAt && (
                   <p id="episode-publish-error" className={ui.error} role="alert">
                     {form.errors.publishAt}
+                  </p>
+                )}
+                {!form.errors.publishAt && (
+                  <p className={ui.hint}>
+                    {fullyEditable ? 'Не пізніше ніж через 6 місяців від сьогодні' : 'Дату публікації вже не можна змінити'}
                   </p>
                 )}
               </div>

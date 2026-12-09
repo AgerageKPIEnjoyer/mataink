@@ -24,7 +24,8 @@ export function UploadQueueList({ state, rejected, onCancel, onRetry, onSkip, on
         <ul className={styles.rejected} role="alert">
           {rejected.map((file) => (
             <li key={`${file.name}:${file.reason}`}>
-              {file.name}: {file.reason}
+              {file.name ? `${file.name}: ` : ''}
+              {file.reason}
             </li>
           ))}
         </ul>

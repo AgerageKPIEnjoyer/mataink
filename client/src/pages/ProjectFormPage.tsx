@@ -11,6 +11,7 @@ import { useAuthorComic } from '../features/author/hooks.ts'
 import { AUTHOR_HOME, editComicPath, newEpisodePath } from '../features/author/paths.ts'
 import { emptyProject } from '../features/author/projectForm.ts'
 import type { ProjectValues } from '../features/author/projectForm.ts'
+import { useStrayDropGuard } from '../features/author/useFileDrop.ts'
 import { useProjectForm } from '../features/author/useProjectForm.ts'
 import { useGenres } from '../features/catalog/hooks.ts'
 import { ArrowLeftIcon } from '../components/icons.tsx'
@@ -36,6 +37,7 @@ function ProjectForm({ comic, onSaved }: ProjectFormProps) {
   const locked = comic !== null && !comic.editable
   const busy = form.saving
   const disabled = locked || busy
+  useStrayDropGuard()
 
   async function save(then: 'stay' | 'episode') {
     const id = await form.save()
@@ -86,6 +88,7 @@ function ProjectForm({ comic, onSaved }: ProjectFormProps) {
             hint="JPG, PNG або WebP, до 5 МБ"
             buttonLabel={comic?.coverUrl || form.cover ? 'Замінити обкладинку' : 'Завантажити обкладинку'}
             onFile={form.chooseCover}
+            onProblem={form.reportCoverProblem}
           />
 
           <div>

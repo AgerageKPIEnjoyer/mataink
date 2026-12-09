@@ -242,6 +242,14 @@
   gap: 12px 16px;
 }
 
+/* The preview row takes a dropped file too; this shows where it will land. */
+.previewRowActive {
+  background: #eef4ff;
+  outline: 2px dashed var(--color-link);
+  outline-offset: 6px;
+  border-radius: 8px;
+}
+
 .previewImage {
   width: 84px;
   height: 56px;

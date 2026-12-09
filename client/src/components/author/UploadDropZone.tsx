@@ -1,6 +1,6 @@
-import { useId, useRef, useState } from 'react'
-import type { DragEvent } from 'react'
+import { useId, useRef } from 'react'
 import { ARCHIVE_EXTENSIONS, IMAGE_EXTENSIONS } from '@mataink/shared'
+import { useFileDrop } from '../../features/author/useFileDrop.ts'
 import ui from './AuthorUi.module.css'
 import styles from './EpisodeMedia.module.css'
 
@@ -8,6 +8,7 @@ interface UploadDropZoneProps {
   disabled: boolean
   /** Why files cannot be added now; shown instead of the usual hint. */
   disabledReason?: string
+  /** The files of the picker or of a drop. A drop that carries no file (a text, a link) gives an empty list. */
   onFiles: (files: File[]) => void
 }
 
@@ -15,23 +16,12 @@ interface UploadDropZoneProps {
 export function UploadDropZone({ disabled, disabledReason, onFiles }: UploadDropZoneProps) {
   const input = useRef<HTMLInputElement>(null)
   const hintId = useId()
-  const [dragging, setDragging] = useState(false)
-
-  function drop(event: DragEvent) {
-    event.preventDefault()
-    setDragging(false)
-    if (!disabled) onFiles([...event.dataTransfer.files])
-  }
+  const zone = useFileDrop({ disabled, onFiles })
 
   return (
     <div
-      className={`${styles.dropzone} ${dragging ? styles.dropzoneActive : ''} ${disabled ? styles.dropzoneOff : ''}`}
-      onDragOver={(event) => {
-        event.preventDefault()
-        if (!disabled) setDragging(true)
-      }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={drop}
+      className={`${styles.dropzone} ${zone.active ? styles.dropzoneActive : ''} ${disabled ? styles.dropzoneOff : ''}`}
+      {...zone.props}
     >
       <span className={styles.icon} aria-hidden="true">
         ⇧
@@ -48,7 +38,8 @@ export function UploadDropZone({ disabled, disabledReason, onFiles }: UploadDrop
         multiple
         accept={[...ARCHIVE_EXTENSIONS, ...IMAGE_EXTENSIONS].join(',')}
         onChange={(event) => {
-          onFiles([...(event.target.files ?? [])])
+          const chosen = [...(event.target.files ?? [])]
+          if (chosen.length > 0) onFiles(chosen)
           event.target.value = ''
         }}
       />
